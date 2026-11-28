@@ -348,6 +348,18 @@ class IVDSimulationClass:
     boundary_input_parameters_file_name, boundary_values_file_name, 
     boundary_values_xdmf_file_name, verbose=True):
 
+        # Gets the eigenvectors and eigenvalues of the mapping matrix
+
+        (mapping_matrix_eigenvalues, mapping_matrix_eigenvectors
+        ) = np.linalg.eigh(mapping_matrix)
+
+        # To actually rotate the hypercube, the mapping matrix for the 
+        # mesh must be M = Q*diag(eigenvalues). Hence, the mapping ma-
+        # trix will stretch and rotate the vectors of the domain
+
+        mesh_mapping_matrix = np.einsum("ik,k->ik", 
+        mapping_matrix_eigenvectors, mapping_matrix_eigenvalues)
+
         # Sets the file name for the ellipsoidal mesh
 
         ellipsoidal_mesh_file_name = (self.parent_path+"//ellipsoid_p_"+
@@ -366,7 +378,7 @@ class IVDSimulationClass:
         sphere_geometry_RVE(1.0, 0.5, ellipsoidal_mesh_file_name, 
         n_points_per_edge=100, transfinite_radial=n_transfinite, 
         transfinite_x=n_transfinite, transfinite_y=n_transfinite, 
-        transfinite_z=n_transfinite, mapping_matrix=mapping_matrix, 
+        transfinite_z=n_transfinite, mapping_matrix=mesh_mapping_matrix, 
         p_exponent=p_exponent, centroid_position=centroid_position, 
         verbose=verbose)
 
@@ -620,7 +632,7 @@ if __name__=="__main__":
     # translation or by rotation, or if it is time to generate the snap-
     # shots
 
-    flag_activity = "translation" 
+    flag_activity = "snapshot" 
 
     file_name_additive = None
 
@@ -628,7 +640,7 @@ if __name__=="__main__":
     # sets the mapping matrix, and the centroid of the ellipsoidal do-
     # main, too
 
-    p_exponent_list = [2, 16]
+    p_exponent_list = [1, 2, 16]
 
     # If this set of simulation is to be controlled by translation only
 
@@ -795,20 +807,23 @@ if __name__=="__main__":
 
         results_path = parent_path+"//lagrange_results"
 
-        frozen_snapshots([results_path+"//strain_energy_on_boundary_p_"+
-        "2_translation_1_visualization_copy", results_path+"//strain_e"+
-        "nergy_on_boundary_p_4_translation_1_visualization_copy"],
+        # Captures the rotation snapshot
+
+        frozen_snapshots([results_path+"//strain_energy_on_boundary_ro"+
+        "tation_visualization_copy_rotation_2_p_2_visualization_copy", 
+        results_path+"//strain_energy_on_boundary_rotation_visualizati"+
+        "on_copy_rotation_2_p_16_visualization_copy"],
         "strain energy", representation_type="Surface With Edges", 
         axes_color="black", zoom_factor=1.0, resolution_ratio=10,
         extract_surface=True, clip=True, background_color="WhiteBackground", 
         display_reference_configuration=False, transparent_background=
         True, legend_bar_font_color="black", set_camera_interactively=
-        False, output_imageFileName="strain_energy_translation.png", 
+        True, output_imageFileName="strain_energy_rotation.png", 
         output_path=parent_path, read_camera_settings_dictionary=True, 
         clip_marker_size=0.0001, clip_marker_color="black", edges_color=
-        ["white", "black"], edge_thickness=10.0, clip_type="Box",
-        clip_box_origin=[0.0, 0.0, -10.0], clip_box_lengths_vector=
-        [10.0, -10.0, 15.0])
+        ["white", "black"], edge_thickness=None, clip_type="Box",
+        clip_box_origin=[1.5, 0.311, -10.0], clip_box_lengths_vector=
+        [-11.0, 12.0, 21.0])
 
     else:
 

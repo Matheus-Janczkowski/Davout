@@ -18,7 +18,8 @@ class NewtonRaphson:
     functional_data_class=None, boundary_conditions_list=None,
     solver_parameters=None, variational_form_update_function=None,
     post_processing_function=None, use_custom_newton=False,
-    variational_form_for_differentiation=None):
+    variational_form_for_differentiation=None, inspect_tangent_matrix=
+    False):
 
         self.n_load_steps = n_load_steps
 
@@ -26,6 +27,8 @@ class NewtonRaphson:
         variational_form_update_function)
 
         self.post_processing_function = post_processing_function
+
+        self.inspect_tangent_matrix = inspect_tangent_matrix
 
         # Instantiates the class of colors in the terminal
 
@@ -263,6 +266,33 @@ class NewtonRaphson:
             for bc in self.homogeneous_boundary_conditions:
 
                 bc.apply(tangent_matrix, residual_vector)
+
+            # If the tangent matrix is to be inspected
+
+            if self.inspect_tangent_matrix:
+
+                # Gets the diagonal of the tangent matrix
+
+                petsc_matrix = as_backend_type(tangent_matrix).mat()
+
+                # Creates a vector compatible with the matrix row layout
+
+                diagonal_vector = petsc_matrix.createVecLeft()
+
+                # Extracts the diagonal
+
+                petsc_matrix.getDiagonal(diagonal_vector)
+
+                # Converts the local portion of the PETSc vector to NumPy
+                
+                diagonal = diagonal_vector.getArray(readonly=True).copy()
+
+                print("\nThe minimum absolute diagonal component is: "+
+                format(np.min(np.abs(diagonal)), '.5e')+"\nThe maximum"+
+                " absolute diagonal component is: "+format(np.max(
+                np.abs(diagonal)), '.5e')+"\nThe number of nearly zero"+
+                " diagonal components is: "+str(np.sum(np.abs(diagonal
+                )<1E-14))+"\n")
 
             # Evaluates the residual vector's norm
 
