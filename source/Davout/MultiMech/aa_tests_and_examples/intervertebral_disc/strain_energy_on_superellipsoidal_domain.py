@@ -22,6 +22,8 @@ from .....Davout.MultiMech.tool_box.read_write_tools import write_field_to_xdmf
 
 from .....Davout.GraphUtilities.paraview_tools import frozen_snapshots
 
+from .....Davout.GraphUtilities.collage_tools import create_box_collage
+
 from .....Davout.StochasticUtilities.superellipsoidal_sampling.automatic_superellipsoidal_parameterizer import FindSuperellipsoidalParameterization
 
 from .....Davout.StochasticUtilities.tool_box.sampling_tools import get_random_point_on_elipsoid_surface
@@ -807,31 +809,180 @@ if __name__=="__main__":
 
         results_path = parent_path+"//lagrange_results"
 
+        # Sets a flag to convert to log scale
+
+        convert_to_log_scale = False
+
         # Sets the minimum energy value
 
-        minimum_energy = 1E-4
+        minimum_energy = 1E-1
 
         # Selects the files to be read to get the strain energy values 
         # in log-scale
 
-        log_scale_files = ["boundary_strain_energy_including_interior_"+
-        "dofs_p_16", "boundary_strain_energy_including_interior_dofs_p"+
-        "_1", "boundary_strain_energy_including_interior_dofs_p_2"]
+        read_binary_files = ["boundary_strain_energy_including_interio"+
+        "r_dofs_translation_p_1", "boundary_strain_energy_including_i"+
+        "nterior_dofs_translation_p_2", "boundary_strain_energy_includ"+
+        "ing_interior_dofs_translation_p_16", "boundary_strain_energy_i"+
+        "ncluding_interior_dofs_rotation_p_1", "boundary_strain_energ"+
+        "y_including_interior_dofs_rotation_p_2", "boundary_strain_ene"+
+        "rgy_including_interior_dofs_rotation_p_16"]
+
+        # Selects the mesh files
+
+        mesh_files = ["ellipsoid_translation_p_1", "ellipsoid_transla"+
+        "tion_p_2", "ellipsoid_translation_p_16", "ellipsoid_rotation_p"+
+        "_1", "ellipsoid_rotation_p_2", "ellipsoid_rotation_p_16"]
+
+        # Sets a list of the xdmf files in log scale
+
+        xdmf_files = ["strain_energy_on_boundary_log_scale_translation"+
+        "_3_p_1", "strain_energy_on_boundary_log_scale_translation_3_"+
+        "p_2", "strain_energy_on_boundary_log_scale_translation_3_p_16",
+        "strain_energy_on_boundary_log_scale_rotation_1_p_1", "strain"+
+        "_energy_on_boundary_log_scale_rotation_1_p_2", "strain_energy"+
+        "_on_boundary_log_scale_rotation_1_p_16"]
+
+        xdmf_files = [results_path+"//"+xdmf_file for xdmf_file in (
+        xdmf_files)]
 
         # Iterates along the files
 
-        for file_name in log_scale_files:
+        if convert_to_log_scale:
 
-            # Reads the binary file
+            for (mesh_file, energy_file_name, 
+            boundary_values_xdmf_file_name) in zip(mesh_files, 
+            read_binary_files, xdmf_files):
 
-            strain_energy_dofs = np.load(results_path+"//"+file_name+
-            ".npy")
+                # Reads the binary file
 
-            # Applies the tolerance to avoid low or null values, then
-            # applies the log scale
+                strain_energy_dofs = np.load(results_path+"//"+
+                energy_file_name+".npy")
 
-            strain_energy_dofs = np.log10(np.minimum(strain_energy_dofs,
-            minimum_energy))
+                # Applies the tolerance to avoid low or null values, 
+                # then applies the log scale
+
+                strain_energy_dofs = np.log10(np.maximum(
+                strain_energy_dofs, minimum_energy))
+
+                print("\nThe strain energy in log scale is bounded in "+
+                "the interval ["+str(np.min(strain_energy_dofs))+", "+
+                str(np.max(strain_energy_dofs))+"]")
+
+                # Reads the created mesh
+
+                mesh_data_class = read_mshMesh(results_path+"//"+
+                mesh_file)
+
+                # Creates the functional data class for the strain e-
+                # nergy field
+
+                functional_data_class = construct_monolithicFunctionSpace(
+                {"strain energy": {"field type": "scalar", "interpolat"+
+                "ion function": "CG", "polynomial degree": 1}}, 
+                mesh_data_class, verbose=True)
+
+                # Updates the vector of parameters of the strain energy 
+                # field
+
+                functional_data_class.solution_fields["strain energy"
+                ].vector().set_local(strain_energy_dofs)
+
+                functional_data_class.solution_fields["strain energy"
+                ].vector().apply("insert")
+
+                # Saves the strain energy field to a xdmf file
+
+                write_field_to_xdmf(functional_data_class, 
+                explicit_file_name=boundary_values_xdmf_file_name, 
+                close_file=False, visualization_copy=True)
+
+        # Makes the snapshots
+
+        xdmf_files_visualization_copies = [(xdmf_file+"_visualization_"+
+        "copy") for xdmf_file in xdmf_files]
+
+        """
+        frozen_snapshots(xdmf_files_visualization_copies[0:3], "strain e"+
+        "nergy", representation_type="Surface", axes_color=
+        "black", zoom_factor=1.0, resolution_ratio=10, extract_surface=True, 
+        clip=True, background_color="WhiteBackground", 
+        display_reference_configuration=False, transparent_background=
+        True, legend_bar_font_color="black", set_camera_interactively=
+        False, output_imageFileName="strain_energy_translation.png", 
+        output_path=results_path, read_camera_settings_dictionary=True, 
+        clip_marker_size=0.0001, clip_marker_color="black", edges_color=
+        "white", edge_thickness=None, clip_type="Box",
+        clip_box_origin=[0.3, -0.3, -2.5], clip_box_lengths_vector=
+        [-11.0, 12.0, 21.0], number_of_discrete_color_ranges=8, 
+        color_bar_min_value=-1.0, color_bar_max_value=3.0)#"""
+
+        centroid_translation = np.array([-0.951509829660542, 
+        -0.22490383156184152, 0.20987451157339043])
+
+        clip_centroid = np.array([2.5261847972869873, 0.3115063011646271, 
+        0.7460243701934814])-(15*centroid_translation)+np.array(
+        [0.0, 0.0, -1.0])
+
+        """
+        frozen_snapshots(xdmf_files_visualization_copies[3:6], "strain"+
+        " energy", representation_type="Surface", axes_color="black", 
+        zoom_factor=1.0, resolution_ratio=10, extract_surface=True, 
+        clip=True, background_color="WhiteBackground", 
+        display_reference_configuration=False, transparent_background=
+        True, legend_bar_font_color="black", set_camera_interactively=
+        False, output_imageFileName="strain_energy_rotation.png", 
+        output_path=results_path, read_camera_settings_dictionary=True, 
+        clip_marker_size=0.0001, clip_marker_color="black", edges_color=
+        "white", edge_thickness=None, clip_type="Box",
+        clip_box_origin=clip_centroid.tolist(), clip_box_lengths_vector=
+        [30.0, 30.0, 30.0], clip_first_axis=[-0.16785427, 0.9513292,
+        0.25845251], clip_second_axis=[-0.25778671, 0.21069177, 
+        -0.94295015], color_bar_min_value=-1.0, color_bar_max_value=5.0,
+        number_of_discrete_color_ranges=12)#"""
+
+        # Creates a collage with the two figures
+
+        create_box_collage("collage_strain_energy.png", input_path=results_path,
+        input_image_list=[{"file name": "strain_energy_translation.png", 
+        "position": [48.0, 249.0], "size": 70.0, "trim transparent background": True, 
+        "origin point": "top-left"}, 
+        {"file name": "strain_energy_rotation.png", "position": [121.0, 244.0], 
+        "size": 50.0, "trim transparent background": True, "origin point": 
+        "top-left"}], 
+
+        input_text_list=[{"text": "a)", "position": [48.0, 249.0], "font size": 
+        4, "origin point": "top-left", "rendering method": "matplotlib text",
+        "object name": "lateral sign"}, 
+        {"text": "b)", "position": [121.0, 249.0], "font size": 4,
+        "origin point": "top-left", "rendering method": "TextPath",
+        "object name": "upper sign"}, 
+        {"text": "Pure translation", "position": [83.0, 213.5], "font size": 4,
+        "origin point": "centroid", "rendering method": "TextPath",
+        "object name": "upper sign"}, 
+        {"text": "Pure rotation", "position": [146.0, 213.5], "font size": 4,
+        "origin point": "centroid", "rendering method": "TextPath",
+        "object name": "upper sign"}],
+
+        boxes_list=[{"contour color": "black", "fill color": "grey 3", "contour"+
+        " thickness": 0.2, "position": [46.0, 251.0], "width": 127.0, "height": 41.0,
+        "contour style": "solid", "origin point": "top-left", "object name":
+        "back box"},
+        {"contour color": "black", "fill color": "grey 1", "contour"+
+        " thickness": 0.2, "position": [47.0, 250.0], "width": 72.0, "height": 39.0,
+        "contour style": "solid", "origin point": "top-left", "object name":
+        "left box"},
+        {"contour color": "black", "fill color": "grey 1", "contour"+
+        " thickness": 0.2, "position": [120.0, 250.0], "width": 52.0, "height": 39.0,
+        "contour style": "solid", "origin point": "top-left", "object name":
+        "right box"}],
+
+        verbose=True, no_padding=True, add_overlaying_grid=False, dpi=1000,
+        grid_annotation_length=10, save_lists_to_txt=True, 
+        interactive_preview=False, size_template="A4",
+        #export_selection={"origin point": "bottom-left", "position": [
+        #42.0, 191.0], "width": 123.0, "height": 63.0}, 
+        compress_level=1, ignore_read_repetitions=True)
 
     elif flag_activity=="snapshot":
 
@@ -863,7 +1014,7 @@ if __name__=="__main__":
 
     # Calls the function to get the ellipsoidal 3D domains
 
-    if flag_activity!="snapshot":
+    if flag_activity!="snapshot" and flag_activity!="log scales":
 
         # Sets a flag to plot the ellipsoidal domain and another to get
         # the mapping matrix and the centroid automatically

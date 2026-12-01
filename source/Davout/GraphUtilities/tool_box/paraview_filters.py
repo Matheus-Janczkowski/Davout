@@ -12,6 +12,10 @@ from importlib import util
 
 import sys
 
+from scipy.spatial.transform import Rotation
+
+import numpy as np
+
 # Gets the parent paths of the current 
 
 broken_path = Path(__file__).parents
@@ -36,7 +40,8 @@ display_reference_configuration, warp_by_vector, warp_scale, glyph,
 glyph_scale, clip, clip_plane_origin, clip_plane_normal_vector,
 clip_marker_color, clip_marker_size, clip_type, clip_box_origin, 
 clip_box_lengths_vector, clip_keep_outside_of_box, clip_sphere_center, 
-clip_sphere_radius, extract_surface, edges_color):  
+clip_sphere_radius, clip_first_axis, clip_second_axis, extract_surface, 
+edges_color):  
 
     # Gets the file name corresponding to this object
 
@@ -85,7 +90,8 @@ clip_sphere_radius, extract_surface, edges_color):
         display_dictionary["reference_"+str(n_occurrences)] = {"object": 
         display, "number of components": number_of_components, "repres"+
         "entation": representation_type, "get scalar bar from": True,
-        "edges_color": edges_color}
+        "edges_color": edges_color, "object with active data": 
+        active_data}
 
     # Verifies if a warped by vector object must be created
 
@@ -158,7 +164,8 @@ clip_sphere_radius, extract_surface, edges_color):
         display_dictionary["warp_"+str(n_occurrences)] = {"object": 
         display, "number of components": number_of_components, "repres"+
         "entation": representation_type, "get scalar bar from": True, 
-        "edges_color": edges_color}
+        "edges_color": edges_color, "object with active data": 
+        warp_object}
 
     # Verifies if a clip object must be created
 
@@ -343,6 +350,56 @@ clip_sphere_radius, extract_surface, edges_color):
 
             clip_keep_outside_of_box = 0
 
+        # Checks if the first axis of the clip box was given
+
+        if clip_first_axis is not None:
+
+            # Verifies if it is a list
+            
+            if (clip_first_axis[0]!="[" or (clip_first_axis[-1]!="]")):
+
+                raise TypeError("'clip_first_axis' in 'frozen_snapshot"+
+                "s' must be a list of 3 components with the (x,y,z) va"+
+                "lues of the direction of the first axis of the clip b"+
+                "ox. Currently, it is: "+str(clip_first_axis)+"; whose"+
+                " type is: "+str(type(clip_first_axis)))
+            
+            # Converts the argument to a list and sets the parameter
+
+            clip_first_axis = np.array(string_tools.string_toList(
+            clip_first_axis))
+
+        # Otherwise, sets the first axis to the X direction
+
+        else:
+
+            clip_first_axis = np.array([1.0, 0.0, 0.0])
+
+        # Checks if the second axis of the clip box was given
+        
+        if clip_second_axis is not None:
+
+            # Verifies if it is a list
+            
+            if (clip_second_axis[0]!="[" or (clip_second_axis[-1]!="]")):
+
+                raise TypeError("'clip_second_axis' in 'frozen_snapsho"+
+                "ts' must be a list of 3 components with the (x,y,z) v"+
+                "alues of the direction of the second axis of the clip"+
+                " box. Currently, it is: "+str(clip_second_axis)+"; wh"+
+                "ose type is: "+str(type(clip_second_axis)))
+            
+            # Converts the argument to a list and sets the parameter
+
+            clip_second_axis = np.array(string_tools.string_toList(
+            clip_second_axis))
+
+        # Otherwise, sets the second axis to the Y direction
+
+        else:
+
+            clip_second_axis = np.array([0.0, 1.0, 0.0])
+
         # Verifies the parameters of the sphere
 
         if clip_sphere_center:
@@ -417,6 +474,44 @@ clip_sphere_radius, extract_surface, edges_color):
 
             clip_object.ClipType.Length = clip_box_lengths_vector
 
+            # Normalizes the first and second axis vectors of the clip
+            # box
+
+            clip_first_axis = clip_first_axis/np.linalg.norm(
+            clip_first_axis)
+
+            clip_second_axis = clip_second_axis/np.linalg.norm(
+            clip_second_axis)
+
+            # Gets the third axis vector using the cross product
+
+            clip_third_axis = np.cross(clip_first_axis, clip_second_axis)
+
+            # Assembles all three vectors into a rotation matrix. Then,
+            # gets the Euler angles in the order z -> x -> y
+
+            rotation_matrix = np.column_stack([clip_first_axis, 
+            clip_second_axis, clip_third_axis])
+
+            rotation_matrix_string = "["
+
+            for rotation_row in rotation_matrix:
+
+                rotation_matrix_string += str(rotation_row.tolist())+"\n"
+
+            print("\nThe rotation matrix of the clip box is:\n"+str(
+            rotation_matrix_string[0:-1])+"]")
+
+            rotation = Rotation.from_matrix(rotation_matrix)
+
+            rz, rx, ry = rotation.as_euler('ZXY', degrees=True)
+
+            euler_angles = [rx, ry, rz]
+
+            print("\nEuler angles: "+str(euler_angles))
+
+            clip_object.ClipType.Rotation = euler_angles
+
             # Sets the side of the box that will be kept: 0 for the in-
             # side or 1 for the outside
 
@@ -454,7 +549,8 @@ clip_sphere_radius, extract_surface, edges_color):
         display_dictionary["clip_"+str(n_occurrences)] = {"object": 
         display, "number of components": number_of_components, "repres"+
         "entation": representation_type, "get scalar bar from": True,
-        "edges_color": edges_color}
+        "edges_color": edges_color, "object with active data": 
+        clip_object}
 
         # Creates a point to highlight the plane origin point
 
@@ -531,7 +627,8 @@ clip_sphere_radius, extract_surface, edges_color):
 
         display_dictionary["glyph_"+str(n_occurrences)] = {"object": 
         display, "number of components": 1, "representation": "Surface", 
-        "get scalar bar from": False, "edges_color": None}
+        "get scalar bar from": False, "edges_color": None, "object wit"+
+        "h active data": glyph_object}
 
     # Appends the current active data to the list of active data objects
 

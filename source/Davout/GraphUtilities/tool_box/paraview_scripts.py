@@ -11,6 +11,8 @@ from importlib import util
 
 import sys
 
+import vtk
+
 import numpy as np
 
 ########################################################################
@@ -155,7 +157,8 @@ clip_marker_size=None, clip_marker_color=None, clip_type=None,
 legend_bar_visibility=None, list_of_markers=None, extract_surface=None, 
 edges_color=None, edge_thickness=None, clip_box_origin=None, 
 clip_box_lengths_vector=None, clip_keep_outside_of_box=None, 
-clip_sphere_center=None, clip_sphere_radius=None):
+clip_sphere_center=None, clip_sphere_radius=None, clip_first_axis=None,
+clip_second_axis=None, number_of_discrete_color_ranges=None):
     
     # Instantiates the class of fonts
 
@@ -195,7 +198,13 @@ clip_sphere_center=None, clip_sphere_radius=None):
         individual_input_fileName) for individual_input_fileName in (
         input_fileName)] 
 
+    original_output_file_name = "output_file"
+
     if output_path:
+
+        # Saves the original ouput image file name
+
+        original_output_file_name = str(output_imageFileName)
 
         output_imageFileName = path_tools.verify_path(output_path,
         output_imageFileName)
@@ -207,8 +216,17 @@ clip_sphere_center=None, clip_sphere_radius=None):
 
         output_path = input_path
 
+        # Saves the original ouput image file name
+
+        original_output_file_name = str(output_imageFileName)
+
         output_imageFileName = path_tools.verify_path(output_path,
         output_imageFileName)
+
+    # Removes the termination of the original output file name
+
+    original_output_file_name = path_tools.take_outFileNameTermination(
+    original_output_file_name)
 
     # Makes sure the file ends with xdmf
 
@@ -530,7 +548,8 @@ clip_sphere_center=None, clip_sphere_radius=None):
         clip_plane_normal_vector, clip_marker_color, clip_marker_size,
         clip_type, clip_box_origin, clip_box_lengths_vector, 
         clip_keep_outside_of_box, clip_sphere_center, clip_sphere_radius, 
-        extract_surface, edges_color[input_file_index])
+        clip_first_axis, clip_second_axis, extract_surface, edges_color[
+        input_file_index])
 
     # Verifies if a list of point markers to plot has been given
 
@@ -636,6 +655,11 @@ clip_sphere_center=None, clip_sphere_radius=None):
 
             display_object_dict["object"].LineWidth = edge_thickness
 
+    # Initializes the numerical integer code used by ParaView to denote
+    # the intended component to be ploted
+
+    numerical_code_component_to_plot = None
+
     # Verifies the component to plot
 
     if component_to_plot is None:
@@ -659,6 +683,8 @@ clip_sphere_center=None, clip_sphere_radius=None):
             
             component_to_plot = int(component_to_plot)
 
+            numerical_code_component_to_plot = int(component_to_plot)
+
             if component_to_plot>=number_of_components or (
             component_to_plot<0):
 
@@ -680,6 +706,10 @@ clip_sphere_center=None, clip_sphere_radius=None):
                     # been found
 
                     flag_component_found = True 
+
+                    # Sets the numerica code to i
+
+                    numerical_code_component_to_plot = i
 
                     break 
 
@@ -704,10 +734,24 @@ clip_sphere_center=None, clip_sphere_radius=None):
             " is '"+str(component_to_plot)+"', but it is not an availa"
             "ble name. Check the list of available names:"+
             available_names)
+
+    # If the component to plot is Magnitude, sets the numerical code of
+    # ParaView to -1
+
+    else:
+
+        numerical_code_component_to_plot = -1
         
     # Sets the color table for the legend
 
     LookupTable = None
+
+    # Initializes two lists: one for the minimum component across all
+    # data ranges and another for the maximum component
+
+    global_minimums = []
+
+    global_maximums = []
 
     # Sets color, thus, it must iterates over the display objects
 
@@ -731,7 +775,7 @@ clip_sphere_center=None, clip_sphere_radius=None):
 
         # Rescales the color
 
-        display.RescaleTransferFunctionToDataRange(True, True)
+        #display.RescaleTransferFunctionToDataRange(True, True)
 
         # Gets the color bar
 
@@ -740,6 +784,19 @@ clip_sphere_center=None, clip_sphere_radius=None):
             LookupTable = GetColorTransferFunction(field_name)
 
             display.SetScalarBarVisibility(renderView, True)
+
+        # Gets the information object from the object with active data.
+        # Then, retrieves the data range for this component and field
+
+        component_range = display_object_dict["object with active data"
+        ].PointData[field_name].GetRange(
+        numerical_code_component_to_plot)
+
+        # Appends the minimum and maximum values to the global values
+
+        global_minimums.append(component_range[0])
+
+        global_maximums.append(component_range[1])
 
     # If still no look-up table was created, forces with a additive fil-
     # ter, such as glyph
@@ -773,11 +830,38 @@ clip_sphere_center=None, clip_sphere_radius=None):
 
         # Rescales the color
 
-        display.RescaleTransferFunctionToDataRange(True, True)
+        #display.RescaleTransferFunctionToDataRange(True, True)
 
         LookupTable = GetColorTransferFunction(field_name)
 
         display.SetScalarBarVisibility(renderView, True)
+
+    # Sets the data range of the color table
+
+    if len(global_maximums)>0:
+
+        # Gets the extrema values across all data objects
+    
+        global_minimum = min(global_minimums)
+
+        global_maximum = max(global_maximums)
+
+        LookupTable.RescaleTransferFunction(global_minimum, 
+        global_maximum)
+
+        # Prints the data ranges
+
+        data_ranges_string = ""
+
+        for object_name, local_minimum, local_maximum in zip(
+        display_dictionary.keys(), global_minimums, global_maximums):
+
+            data_ranges_string += "\n'"+str(object_name)+"': ["+str(
+            local_minimum)+", "+str(local_maximum)+"]"
+
+        print("\nThe data ranges are "+data_ranges_string+"\nThe final"+
+        " interval is ["+str(global_minimum)+", "+str(global_maximum)+
+        "]")
         
     # Applies color map
 
@@ -874,6 +958,29 @@ clip_sphere_center=None, clip_sphere_radius=None):
         LookupTable.RescaleTransferFunction(color_bar_min_value, 
         color_bar_max_value)
 
+    # Checks if the coloring scheme should be discrete
+
+    if number_of_discrete_color_ranges is not None:
+
+        # Verifies if it is an integer
+        
+        try:
+
+            number_of_discrete_color_ranges = int(
+            number_of_discrete_color_ranges)
+
+        except:
+
+            raise ValueError("Could not convert 'number_of_discrete_co"+
+            "lor_ranges' to int in 'frozen_snapshots'. The current val"+
+            "ue is: "+str(number_of_discrete_color_ranges))
+
+        # Turns the look-up table a discrete set of colors
+
+        LookupTable.Discretize = 1
+
+        LookupTable.NumberOfTableValues = number_of_discrete_color_ranges
+
     Render()
 
     # Verifies if an interactive window is to be used to camera aspects
@@ -966,13 +1073,14 @@ clip_sphere_center=None, clip_sphere_radius=None):
         print("Saves a txt file with the arguments to 'frozen_snapshot"+
         "s' to replicate the view set by the user as follows")
 
-        file_tools.save_string_into_txt(arguments_list, "paraview_came"+
-        "ra_settings.txt", add_extension=False, parent_path=output_path,
-        verbose=True)
+        file_tools.save_string_into_txt(arguments_list, 
+        original_output_file_name+"_paraview_camera_settings.txt", 
+        add_extension=False, parent_path=output_path, verbose=True)
 
-        file_tools.save_string_into_txt(str(arguments_dict), "paraview"+
-        "_camera_settings_dictionary.txt", add_extension=False, 
-        parent_path=output_path, verbose=True)
+        file_tools.save_string_into_txt(str(arguments_dict), 
+        original_output_file_name+"_paraview_camera_settings_dictionar"+
+        "y.txt", add_extension=False, parent_path=output_path, verbose=
+        True)
 
     # Verifies if the flag to read the dictionary of camera settings is
     # active
@@ -981,25 +1089,27 @@ clip_sphere_center=None, clip_sphere_radius=None):
 
         # Verifies if there is a file with the settings
 
-        if not path_tools.verify_file_existence(output_path+"//paravie"+
-        "w_camera_settings_dictionary.txt", do_not_raise_error=True):
+        if not path_tools.verify_file_existence(output_path+"//"+
+        original_output_file_name+"_paraview_camera_settings_dictionar"+
+        "y.txt", do_not_raise_error=True):
             
             raise FileNotFoundError("The user asked to read the camera"+
             " settings from the dictionary of camera settings internal"+
             "ly created by paraview_tools. But the file '"+str(
-            output_path+"//paraview_camera_settings_dictionary.txt")+
-            "' was not found. Possibly it has not yet been created. pa"+
-            "raview_tools creates it automatically by setting\nset_cam"+
-            "era_interactively=True")
+            output_path+"//"+original_output_file_name+"_paraview_came"+
+            "ra_settings_dictionary.txt")+"' was not found. Possibly i"+
+            "t has not yet been created. paraview_tools creates it aut"+
+            "omatically by setting\nset_camera_interactively=True")
         
         print("\nReads the dictionary of camera settings at '"+str(
-        output_path)+"//paraview_camera_settings_dictionary.txt'\n")
+        output_path)+"//"+original_output_file_name+"_paraview_camera_"+
+        "settings_dictionary.txt'\n")
         
         # Gets the dictionary from the txt file
 
-        settings_dict = file_tools.txt_toDict("paraview_camera_setting"+
-        "s_dictionary.txt", parent_path=output_path, 
-        txt_has_list_of_keys_and_values=False)
+        settings_dict = file_tools.txt_toDict(original_output_file_name+
+        "_paraview_camera_settings_dictionary.txt", parent_path=
+        output_path, txt_has_list_of_keys_and_values=False)
 
         """settings_string = ""
 
