@@ -9,6 +9,151 @@ import numpy as np
 #             Assembly of chains of Householder reflectors             #
 ########################################################################
 
+# Defines a function to create a chain of m Householder reflectors from
+# Householder vectors with n components each using tensorflow's linear
+# operator composition
+
+def build_householder_chain_operator_using_linear_composition(
+householder_vectors_tensor):
+
+    # Creates a list of reflectors
+
+    reflectors = [tf.linalg.LinearOperatorHouseholder(
+    householder_vectors_tensor[i]) for i in range(
+    householder_vectors_tensor.shape[0])]
+
+    # Creates the chain of Householder reflectors using tensorflow's li-
+    # near composition
+
+    return tf.linalg.LinearOperatorComposition(operators=reflectors)
+
+class FakeLinearOperator:
+
+    def __init__(self, householder_vectors):
+
+        self.householder_vectors = householder_vectors
+
+        self.indices = tuple([range(self.householder_vectors.shape[0]), range(
+        self.householder_vectors.shape[0]-1, -1, -1)])
+
+    def matmul(self, x, adjoint=False):
+
+        # Creates a list of reflectors
+
+        indices = None
+
+        if adjoint:
+        
+            indices = self.indices[0]#range(self.householder_vectors.shape[0])
+
+        else:
+            
+            indices = self.indices[1]#range(self.householder_vectors.shape[0]-1, -1, -1)
+
+        reflectors = [tf.linalg.LinearOperatorHouseholder(
+        self.householder_vectors[i]) for i in indices]
+    
+        # Creates the chain of Householder reflectors using tensorflow's 
+        # linear composition
+    
+        composition = tf.linalg.LinearOperatorComposition(operators=
+        reflectors)
+
+        return composition.matmul(x)
+
+# Defines a class for the chain of Householder as a linear operator
+
+class HouseholderChainOperator(tf.linalg.LinearOperator):
+
+    def __init__(self, householder_vectors):
+
+        self.householder_vectors = householder_vectors
+
+        # Precomputes the norm of the Householder vectors
+
+        self.householder_denominators = tf.reduce_sum(tf.square(
+        self.householder_vectors), axis=-1)
+
+        self.m = tf.shape(householder_vectors)[0]
+
+        self.n = tf.shape(householder_vectors)[1]
+
+        super().__init__(dtype=householder_vectors.dtype, 
+        is_non_singular=None, is_self_adjoint=False, 
+        is_positive_definite=False, is_square=True)
+
+    # Defines a method to return the shape of the resulting operator
+
+    def _shape(self):
+
+        return tf.TensorShape([self.householder_vectors.shape[1],
+        self.householder_vectors.shape[1]])
+
+    # Defines a method to return the shape of each reflector
+
+    def _shape_tensor(self):
+
+        return tf.stack([self.n, self.n])
+
+    # Redefines the method to get the multiplication of the operator by
+    # a vector
+
+    def _matmul(self, x, adjoint=False, adjoint_arg=None):
+
+        # Gets the order of multiplication of the Householder reflectors
+    
+        condition = None
+        
+        initial_index = None
+
+        step = None
+
+        # If the adjoint is false, the order of multiplication of the 
+        # Householder reflectors if from the first column to the last
+
+        if adjoint:
+
+            condition = lambda i, x: i>-1
+
+            initial_index = self.m-1
+
+            step = -1
+
+        # Otherwise, goes from the last column to the first
+
+        else:
+
+            condition = lambda i, x: i<self.m
+
+            initial_index = 0
+
+            step = 1
+
+        # Applies the Householder reflectors sequentially
+
+        def body(i, x):
+
+            # Gets the Householder vector from the i-th row
+
+            v = self.householder_vectors[i]
+
+            v = tf.expand_dims(v, axis=-1)
+
+            # Gets the projection and the norm
+
+            projection = tf.reduce_sum(x*v, axis=-2, keepdims=True)
+
+            # Assembles the reflection operation
+
+            x = x-(2.0*v*projection/self.householder_denominators[i])
+
+            return i+step, x
+
+        _, result = tf.while_loop(cond=condition, body=body,
+        loop_vars=(initial_index, x))
+
+        return result
+
 # Defines a function to create the tensors of Householder parameters 
 # (degrees of freedom) and of indices
 
@@ -811,3 +956,38 @@ constant_two, Q):
     # n_dofs_chain]
 
     return tf.transpose(chain_application_derivative_transposed, [1,2,0])
+
+# Testing block
+
+if __name__=="__main__":
+
+    # Creates a Variable with m=2 Householder vectors of n=3 components 
+    # each
+
+    householder_vectors_batch = tf.Variable([[1.0, 0.0, 0.0], 
+    [0.0, 1.0, 0.0]])
+
+    # Builds the chain of Householder reflectors
+
+    chain_householder_reflectors = build_householder_chain_operator_using_linear_composition(
+    householder_vectors_batch)
+
+    chain_class = HouseholderChainOperator(householder_vectors_batch)
+
+    # Tests the chain
+
+    x = tf.constant([1.0, -1.0, 0.0])
+
+    print("\nThe first test of the chain of Householder reflectors giv"+
+    "es: "+str(chain_householder_reflectors.matvec(x).numpy())+"\nBy t"+
+    "he class: "+str(chain_class.matvec(x).numpy()))
+
+    # Modifies the Householder vectors to check if the chain is altered
+    # as a consequence
+
+    householder_vectors_batch.assign([[1.0, 1.0, 0.0], [-1.0, 0.0, 0.0]])
+
+    print("\nThe application of the chain of Householder reflectors af"+
+    "ter the\nalteration of the Householder vectors is: "+str(
+    chain_householder_reflectors.matvec(x).numpy())+"\nBy the class: "+
+    str(chain_class.matvec(x).numpy()))

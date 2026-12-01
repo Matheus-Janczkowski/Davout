@@ -632,7 +632,7 @@ if __name__=="__main__":
     # translation or by rotation, or if it is time to generate the snap-
     # shots
 
-    flag_activity = "snapshot" 
+    flag_activity = "log scales" 
 
     file_name_additive = None
 
@@ -803,6 +803,36 @@ if __name__=="__main__":
         strain_energy_file_name, forces_and_moments_file_name, 
         results_path=parent_path)
 
+    elif flag_activity=="log scales":
+
+        results_path = parent_path+"//lagrange_results"
+
+        # Sets the minimum energy value
+
+        minimum_energy = 1E-4
+
+        # Selects the files to be read to get the strain energy values 
+        # in log-scale
+
+        log_scale_files = ["boundary_strain_energy_including_interior_"+
+        "dofs_p_16", "boundary_strain_energy_including_interior_dofs_p"+
+        "_1", "boundary_strain_energy_including_interior_dofs_p_2"]
+
+        # Iterates along the files
+
+        for file_name in log_scale_files:
+
+            # Reads the binary file
+
+            strain_energy_dofs = np.load(results_path+"//"+file_name+
+            ".npy")
+
+            # Applies the tolerance to avoid low or null values, then
+            # applies the log scale
+
+            strain_energy_dofs = np.log10(np.minimum(strain_energy_dofs,
+            minimum_energy))
+
     elif flag_activity=="snapshot":
 
         results_path = parent_path+"//lagrange_results"
@@ -828,7 +858,8 @@ if __name__=="__main__":
     else:
 
         raise ValueError("'flag_activity' can be 'translation', 'rotat"+
-        "ion', or 'snapshot'. Currently, it is '"+str(flag_activity))
+        "ion', 'log scales', or 'snapshot'. Currently, it is '"+str(
+        flag_activity))
 
     # Calls the function to get the ellipsoidal 3D domains
 
