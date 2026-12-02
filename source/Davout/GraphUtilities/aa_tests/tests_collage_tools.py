@@ -50,10 +50,10 @@ class TestCollage():
         "position": [50.0, 195.0], "font size": 4, "origin point": "bottom-left", 
         "rendering method": "TextPath", "object name": "div sign"}],
 
-        boxes_list=[{"contour color": "black", "fill color": "red 2", "contour"+
+        boxes_list=[{"contour color": "black", "fill color": "grey 3", "contour"+
         " thickness": 0.2, "position": [46.5, 193.0], "width": 114.0, "height": 58.0,
         "contour style": "solid", "origin point": "bottom-left"},
-        {"contour color": "black", "fill color": "red 1", "contour"+
+        {"contour color": "black", "fill color": "grey 1", "contour"+
         " thickness": 0.2, "position": [47.5, 194.0], "width": 55.0, "height": 56.0,
         "contour style": "solid", "origin point": "bottom-left"},
         {"contour color": "black", "fill color": "red 1", "contour"+
