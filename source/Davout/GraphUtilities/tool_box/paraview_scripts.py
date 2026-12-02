@@ -158,7 +158,8 @@ legend_bar_visibility=None, list_of_markers=None, extract_surface=None,
 edges_color=None, edge_thickness=None, clip_box_origin=None, 
 clip_box_lengths_vector=None, clip_keep_outside_of_box=None, 
 clip_sphere_center=None, clip_sphere_radius=None, clip_first_axis=None,
-clip_second_axis=None, number_of_discrete_color_ranges=None):
+clip_second_axis=None, number_of_discrete_color_ranges=None, 
+legend_bar_title=None):
     
     # Instantiates the class of fonts
 
@@ -884,7 +885,7 @@ clip_second_axis=None, number_of_discrete_color_ranges=None):
 
             for name in available_color_maps:
 
-                available_names += "\n"+name
+                available_names += "\n'"+name+"'"
 
             raise ValueError("The provided 'color_map' is '"+str(
             color_map)+"'. But the available options are:"+
@@ -1322,6 +1323,20 @@ clip_second_axis=None, number_of_discrete_color_ranges=None):
     Render()
 
     scalarBar = GetScalarBar(LookupTable, renderView)
+
+    # If the title was given
+
+    if legend_bar_title is not None:
+
+        scalarBar.Title = legend_bar_title
+
+        scalarBar.ComponentTitle = ""
+
+        scalarBar.TitleBold = 0
+
+        scalarBar.TitleItalic = 0
+
+        Render()
 
     if legend_bar_position:
 

@@ -902,9 +902,13 @@ if __name__=="__main__":
         xdmf_files_visualization_copies = [(xdmf_file+"_visualization_"+
         "copy") for xdmf_file in xdmf_files]
 
+        colormap = "Rainbow Uniform"
+
+        representation_type = "Surface"
+
         """
-        frozen_snapshots(xdmf_files_visualization_copies[0:3], "strain e"+
-        "nergy", representation_type="Surface", axes_color=
+        frozen_snapshots(xdmf_files_visualization_copies[2], "strain e"+
+        "nergy", representation_type=representation_type, axes_color=
         "black", zoom_factor=1.0, resolution_ratio=10, extract_surface=True, 
         clip=True, background_color="WhiteBackground", 
         display_reference_configuration=False, transparent_background=
@@ -912,10 +916,11 @@ if __name__=="__main__":
         False, output_imageFileName="strain_energy_translation.png", 
         output_path=results_path, read_camera_settings_dictionary=True, 
         clip_marker_size=0.0001, clip_marker_color="black", edges_color=
-        "white", edge_thickness=None, clip_type="Box",
+        "black", edge_thickness=None, clip_type="Box",
         clip_box_origin=[0.3, -0.3, -2.5], clip_box_lengths_vector=
         [-11.0, 12.0, 21.0], number_of_discrete_color_ranges=8, 
-        color_bar_min_value=-1.0, color_bar_max_value=3.0)#"""
+        color_bar_min_value=-1.0, color_bar_max_value=3.0, color_map=
+        colormap, legend_bar_title="strain energy [log scale]")#"""
 
         centroid_translation = np.array([-0.951509829660542, 
         -0.22490383156184152, 0.20987451157339043])
@@ -925,8 +930,8 @@ if __name__=="__main__":
         [0.0, 0.0, -1.0])
 
         """
-        frozen_snapshots(xdmf_files_visualization_copies[3:6], "strain"+
-        " energy", representation_type="Surface", axes_color="black", 
+        frozen_snapshots(xdmf_files_visualization_copies[5], "strain"+
+        " energy", representation_type=representation_type, axes_color="black", 
         zoom_factor=1.0, resolution_ratio=10, extract_surface=True, 
         clip=True, background_color="WhiteBackground", 
         display_reference_configuration=False, transparent_background=
@@ -934,15 +939,17 @@ if __name__=="__main__":
         False, output_imageFileName="strain_energy_rotation.png", 
         output_path=results_path, read_camera_settings_dictionary=True, 
         clip_marker_size=0.0001, clip_marker_color="black", edges_color=
-        "white", edge_thickness=None, clip_type="Box",
+        "black", edge_thickness=None, clip_type="Box",
         clip_box_origin=clip_centroid.tolist(), clip_box_lengths_vector=
         [30.0, 30.0, 30.0], clip_first_axis=[-0.16785427, 0.9513292,
         0.25845251], clip_second_axis=[-0.25778671, 0.21069177, 
         -0.94295015], color_bar_min_value=-1.0, color_bar_max_value=5.0,
-        number_of_discrete_color_ranges=12)#"""
+        number_of_discrete_color_ranges=12, color_map=colormap,
+        legend_bar_title="strain energy [log scale]")#"""
 
         # Creates a collage with the two figures
 
+        """
         create_box_collage("collage_strain_energy.png", input_path=results_path,
         input_image_list=[{"file name": "strain_energy_translation.png", 
         "position": [48.0, 249.0], "size": 70.0, "trim transparent background": True, 
@@ -982,7 +989,75 @@ if __name__=="__main__":
         interactive_preview=False, size_template="A4",
         #export_selection={"origin point": "bottom-left", "position": [
         #42.0, 191.0], "width": 123.0, "height": 63.0}, 
-        compress_level=1, ignore_read_repetitions=True)
+        compress_level=1, ignore_read_repetitions=True)#"""
+
+        #"""
+        create_box_collage("collage_strain_energy_with_four_frames.png", input_path=results_path,
+        input_image_list=[{"file name": "strain_energy_translation_p_16.png", 
+        "position": [48.0, 249.0], "size": 70.0, "trim transparent background": True, 
+        "origin point": "top-left"}, 
+        {"file name": "strain_energy_translation_p_2.png", "position": [48.0, 205.0], 
+        "size": 70.0, "trim transparent background": True, "origin point": 
+        "top-left"}, 
+        {"file name": "strain_energy_rotation_p_16.png", "position": [121.0, 244.5], 
+        "size": 50.0, "trim transparent background": True, "origin point": 
+        "top-left"}, 
+        {"file name": "strain_energy_rotation_p_2.png", "position": [121.0, 199.5], 
+        "size": 50.0, "trim transparent background": True, "origin point": 
+        "top-left"}], 
+
+        input_text_list=[{"text": "a)", "position": [48.0, 249.0], "font size": 
+        4, "origin point": "top-left", "rendering method": "matplotlib text",
+        "object name": "lateral sign"}, 
+        {"text": "b)", "position": [121.0, 249.0], "font size": 4,
+        "origin point": "top-left", "rendering method": "matplotlib text",
+        "object name": "upper sign"}, 
+        {"text": "c)", "position": [48.0, 205.0], "font size": 
+        4, "origin point": "top-left", "rendering method": "matplotlib text",
+        "object name": "lateral lower sign"}, 
+        {"text": "d)", "position": [121.0, 205.0], "font size": 4,
+        "origin point": "top-left", "rendering method": "matplotlib text",
+        "object name": "lower right sign"},
+        {"text": "Pure translation ($p=16$)", "position": [83.0, 210.0], "font size": 4,
+        "origin point": "centroid", "rendering method": "matplotlib text",
+        "object name": "upper sign"}, 
+        {"text": "Pure translation ($p=2$)", "position": [83.0, 164.0], "font size": 4,
+        "origin point": "centroid", "rendering method": "matplotlib text",
+        "object name": "upper sign"},
+        {"text": "Pure rotation ($p=16$)", "position": [146.0, 210.0], "font size": 4,
+        "origin point": "centroid", "rendering method": "matplotlib text",
+        "object name": "upper rotaiton sign"}, 
+        {"text": "Pure rotation ($p=2$)", "position": [146.0, 164.0], "font size": 4,
+        "origin point": "centroid", "rendering method": "matplotlib text",
+        "object name": "upper rotation sign"}],
+
+        boxes_list=[{"contour color": "black", "fill color": "grey 3", "contour"+
+        " thickness": 0.2, "position": [46.0, 251.0], "width": 127.0, "height": 91.0,
+        "contour style": "solid", "origin point": "top-left", "object name":
+        "back box"},
+        {"contour color": "black", "fill color": "grey 1", "contour"+
+        " thickness": 0.2, "position": [47.0, 250.0], "width": 72.0, "height": 43.0,
+        "contour style": "solid", "origin point": "top-left", "object name":
+        "left box"},
+        {"contour color": "black", "fill color": "grey 1", "contour"+
+        " thickness": 0.2, "position": [120.0, 250.0], "width": 52.0, "height": 43.0,
+        "contour style": "solid", "origin point": "top-left", "object name":
+        "right box"},
+        {"contour color": "black", "fill color": "grey 1", "contour"+
+        " thickness": 0.2, "position": [47.0, 206.0], "width": 72.0, "height": 45.0,
+        "contour style": "solid", "origin point": "top-left", "object name":
+        "left lower box"},
+        {"contour color": "black", "fill color": "grey 1", "contour"+
+        " thickness": 0.2, "position": [120.0, 206.0], "width": 52.0, "height": 45.0,
+        "contour style": "solid", "origin point": "top-left", "object name":
+        "right lower box"}],
+
+        verbose=True, no_padding=True, add_overlaying_grid=False, dpi=1000,
+        grid_annotation_length=10, save_lists_to_txt=True, 
+        interactive_preview=False, size_template="A4",
+        #export_selection={"origin point": "bottom-left", "position": [
+        #42.0, 191.0], "width": 123.0, "height": 63.0}, 
+        compress_level=1, ignore_read_repetitions=True)#"""
 
     elif flag_activity=="snapshot":
 

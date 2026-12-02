@@ -34,7 +34,8 @@ None, clip_type=None, list_of_markers=None, extract_surface=None,
 edges_color=None, edge_thickness=None,clip_box_origin=None, 
 clip_box_lengths_vector=None, clip_keep_outside_of_box=None, 
 clip_sphere_center=None, clip_sphere_radius=None, clip_first_axis=None, 
-clip_second_axis=None, number_of_discrete_color_ranges=None):
+clip_second_axis=None, number_of_discrete_color_ranges=None, 
+legend_bar_title=None):
     
     # Gets the path to the module where function LOCAL_frozenSnapshots is
 
@@ -79,7 +80,8 @@ clip_second_axis=None, number_of_discrete_color_ranges=None):
     clip_keep_outside_of_box, "clip_sphere_center": clip_sphere_center, 
     "clip_sphere_radius": clip_sphere_radius, "clip_first_axis": 
     clip_first_axis, "clip_second_axis": clip_second_axis, "number_of_"+
-    "discrete_color_ranges": number_of_discrete_color_ranges},
+    "discrete_color_ranges": number_of_discrete_color_ranges, "legend_"+
+    "bar_title": legend_bar_title},
     execution_rootPath=execution_rootPath, run_as_module=False,
     LIBGL_ALWAYS_SOFTWARE=LIBGL_ALWAYS_SOFTWARE, 
     extra_execution_arguments=extra_execution_arguments)
