@@ -224,7 +224,7 @@ rotation_z=None, save_intermediate_information=False, results_path=None):
         # This class must have the update_load method to be called in 
         # the stepping algorithm
 
-        def update_load(self, t):
+        def update_load(self, t, verbose=True):
 
             # Updates the time constant
 
@@ -317,13 +317,16 @@ rotation_z=None, save_intermediate_information=False, results_path=None):
 
             # Annuntiates the corrections
 
-            print("\nTranslation and rotation of surface Dirichlet BC "+
-            "at physical group '"+str(original_physicalGroup)+"':\n"+
-            str(load_value*100)+"% of the final boundary condition's v"+
-            "alue is applied using the parametric load curve\nRotates "+
-            "and evaluates the displacement by using a transformation "+
-            "matrix of\n"+str(total_matrix)+"\nand translates by a vec"+
-            "tor of "+str(new_translation)+"\n")
+            if verbose:
+
+                print("\nTranslation and rotation of surface Dirichlet"+
+                " BC at physical group '"+str(original_physicalGroup)+
+                "':\n"+str(load_value*100)+"% of the final boundary co"+
+                "ndition's value is applied using the parametric load "+
+                "curve\nRotates and evaluates the displacement by usin"+
+                "g a transformation matrix of\n"+str(total_matrix)+"\n"+
+                "and translates by a vector of "+str(new_translation)+
+                "\n")
 
     # Instantiates the loading class that was built and returns it as 
     # well as the traction vector object

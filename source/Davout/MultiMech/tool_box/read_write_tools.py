@@ -2,6 +2,8 @@
 
 from dolfin import *
 
+import multiphenics
+
 from copy import deepcopy
 
 from ...MultiMech.tool_box.parallelization_tools import mpi_print, mpi_execute_function, mpi_barrier
@@ -175,10 +177,25 @@ flag_read_copy=True):
 
     if len(fields_names_dict.keys())>1:
 
-        # Splits the fields
+        # Before splitting, checks if the monolithic solution has block
+        # structure
 
-        split_fields = list(monolithic_solution.split(
-        deepcopy=True))
+        if isinstance(monolithic_solution, multiphenics.BlockFunction):
+
+            # Synchronizes the solution functions
+
+            monolithic_solution.apply("to subfunctions")
+
+            # Splits the fields
+
+            split_fields = list(multiphenics.block_split(
+            monolithic_solution))
+
+        # Otherwise, uses the conventional split from dolfin
+
+        else:
+
+            split_fields = list(monolithic_solution.split(deepcopy=True))
 
         # Verifies if a particular field has been asked for
 
@@ -1005,6 +1022,9 @@ return_functional_data_class=False, verbose=True):
         # Creates the function space for this field. Creates function 
         # only, no variation or trial functions are created
 
+        print("\nCreates a brand new FunctionalData instance to read a"+
+        " field from xdmf")
+
         function_space_info = construct_monolithicFunctionSpace(
         function_space_info, mesh_data_class, function_only=True,
         verbose=True)
@@ -1024,7 +1044,8 @@ return_functional_data_class=False, verbose=True):
 
         field_name = str(code_given_field_name)
 
-    if rename_function:
+    if rename_function and (not isinstance(
+    function_space_info.monolithic_solution, multiphenics.BlockFunction)):
 
         function_space_info.monolithic_solution.rename(field_name, "DNS")
 
@@ -1033,15 +1054,33 @@ return_functional_data_class=False, verbose=True):
         mpi_print(comm_object, "Reads the xmdf file at "+str(field_file)+
         "\n")
 
-    # Initializes a list of solutions in case of multiple time steps
+    # Initializes a list of solutions in case of multiple time steps, 
+    # and an object to temporarily store the monolithic solution
 
     solutions_across_time_steps = []
+
+    individual_function = None
 
     # Finally reads the xdmf file with the field
 
     try:
 
         with XDMFFile(mesh_data_class.mesh.mpi_comm(), field_file) as xdmf_file:
+
+            # Checks whether the solution function has block structure
+
+            if isinstance(function_space_info.monolithic_solution,
+            multiphenics.BlockFunction):
+
+                individual_function = function_space_info.solution_fields[
+                field_name]
+
+            # Otherwise, simply gets the monolithic solution
+
+            else:
+
+                individual_function = (
+                function_space_info.monolithic_solution)
 
             # If the time step is a list with multiple time steps
 
@@ -1051,23 +1090,20 @@ return_functional_data_class=False, verbose=True):
 
                 for step in time_step:
 
-                    xdmf_file.read_checkpoint(
-                    function_space_info.monolithic_solution, field_name,
-                    step)
+                    xdmf_file.read_checkpoint(individual_function, 
+                    field_name, step)
 
                     # Stores a copy
 
                     solutions_across_time_steps.append(
-                    function_space_info.monolithic_solution.copy(
-                    deepcopy=True))
+                    individual_function.copy(deepcopy=True))
 
             # Otherwise, reads the only time step
 
             else:
 
-                xdmf_file.read_checkpoint(
-                function_space_info.monolithic_solution, field_name, 
-                time_step)
+                xdmf_file.read_checkpoint(individual_function, 
+                field_name, time_step)
 
     except Exception as e:
 
@@ -1087,7 +1123,7 @@ return_functional_data_class=False, verbose=True):
 
     if len(solutions_across_time_steps)==0:
 
-        solutions_across_time_steps = function_space_info.monolithic_solution
+        solutions_across_time_steps = individual_function
     
     # If the functional data class is to be spit out too
 

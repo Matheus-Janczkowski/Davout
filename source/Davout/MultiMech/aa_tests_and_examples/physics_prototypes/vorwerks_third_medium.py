@@ -22,13 +22,13 @@ from .indenter_mesh import generate_mesh
 
 # Sets the maximum prescribed displacement
 
-maximum_load = -0.2
+maximum_load_fraction_of_gap = -1.2
 
-n_load_steps = 5
+n_load_steps = 300
 
 # Sets the third medium parameters
 
-gamma = 1E-8
+gamma = 1E-6
 
 alpha_r = 1.0
 
@@ -60,7 +60,7 @@ H_indenter = 0.5
 
 # Sets the gap height
 
-gap_height = 0.5
+gap_height = 1.0
 
 # Sets the transfinite number of divisions of the third medium
 
@@ -117,7 +117,8 @@ for constitutive_model in constitutive_models.values():
 functional_data_class = functional_tools.construct_monolithicFunctionSpace(
 {"Displacement": {"field type": "vector", "interpolation function": "C"+
 "G", "polynomial degree": 2}, "Theta": {"field type": "tensor", "inter"+
-"polation function": "CG", "polynomial degree": 1}}, mesh_data_class)
+"polation function": "CG", "polynomial degree": 1, "subdomain": "third"+
+" medium"}}, mesh_data_class)
 
 # Dirichlet boundary conditions
 
@@ -133,14 +134,14 @@ functional_tools.construct_DirichletBCs({"front plate": {"BC case":
 "sub_fieldsToApplyBC": "Displacement"}, 
 "top indenter": {"BC case": "PrescribedDirichletBC", "bc_informationsD"+
 "ict": {"load_function": "SurfaceTranslationAndRotation", "translation": 
-[0.0, maximum_load, 0.0], "in_planeSpinDirection": [0.0, 0.0, 0.0], 
-"in_planeSpin": 0.0, "normal_toPlaneSpin": 0.0, "parametric_load_curve": 
-"square_root", "sub_fieldsToApplyBC": "Displacement"}}}, 
-functional_data_class, mesh_data_class))
+[0.0, maximum_load_fraction_of_gap*gap_height, 0.0], "in_planeSpinDire"+
+"ction": [0.0, 0.0, 0.0], "in_planeSpin": 0.0, "normal_toPlaneSpin": 0.0, 
+"parametric_load_curve": "linear", "sub_fieldsToApplyBC": "Displa"+
+"cement"}}}, functional_data_class, mesh_data_class))
 
 # Gets the variational form of the inner work
 
-internal_work = variational_tools.hyperelastic_internalWorkFirstPiola(
+internal_work_displacement = variational_tools.hyperelastic_internalWorkFirstPiola(
 "Displacement", functional_data_class, constitutive_models, 
 mesh_data_class)
 
@@ -155,6 +156,8 @@ C = F_variable.T*F_variable
 
 J = det(F_variable)
 
+F = grad(functional_data_class.solution_fields["Displacement"])+I
+
 # Adds the Neo-Hookean contribution of the third medium
 
 phi_vol = 0.5*K_third_medium*(ufl.ln(J)**2)
@@ -165,31 +168,33 @@ phi = gamma*(phi_iso+phi_vol)
 
 P = diff(phi, F_variable)
 
-internal_work += inner(P, grad(functional_data_class.variation_fields[
+internal_work_displacement += inner(P, grad(functional_data_class.variation_fields[
 "Displacement"]))*mesh_data_class.dx(
 mesh_data_class.domain_physicalGroupsNameToTag["third medium"])
 
-# Adds the contribution of the variations of the regularization on the
+# Adds the contribution of the linearization of the constraint between
+# the deformation gradient and the field theta with respect to the vari-
+# ation of the displacement field
+
+internal_work_displacement += p_theta*inner(F-functional_data_class.solution_fields[
+"Theta"], grad(functional_data_class.variation_fields["Displacement"])
+)*mesh_data_class.dx(mesh_data_class.domain_physicalGroupsNameToTag[
+"third medium"])
+
+# Gets the contribution of the variations of the regularization on the
 # gradient of the auxiliary field theta
 
-internal_work += alpha_r*inner(grad(functional_data_class.solution_fields[
+internal_work_theta = alpha_r*inner(grad(functional_data_class.solution_fields[
 "Theta"]), grad(functional_data_class.variation_fields["Theta"])
 )*mesh_data_class.dx(mesh_data_class.domain_physicalGroupsNameToTag[
 "third medium"])
 
 # Adds the contribution of the variations of the constraint on the equa-
 # lity constraint between the deformation gradient and the auxiliary 
-# field theta
+# field theta with respect to the variation of the theta field
 
-F = grad(functional_data_class.solution_fields["Displacement"])+I
-
-internal_work += p_theta*inner(functional_data_class.solution_fields[
+internal_work_theta += p_theta*inner(functional_data_class.solution_fields[
 "Theta"]-F, functional_data_class.variation_fields["Theta"]
-)*mesh_data_class.dx(mesh_data_class.domain_physicalGroupsNameToTag[
-"third medium"])
-
-internal_work += p_theta*inner(F-functional_data_class.solution_fields[
-"Theta"], grad(functional_data_class.variation_fields["Displacement"])
 )*mesh_data_class.dx(mesh_data_class.domain_physicalGroupsNameToTag[
 "third medium"])
 
@@ -201,8 +206,10 @@ def variational_form_update_function(pseudo_time,
 flag_newton_raphson_iteration, verbose=verbose):
 
     # Update the load class
+
+    local_verbose = not flag_newton_raphson_iteration
     
-    dirichlet_loads[0].update_load(pseudo_time)
+    dirichlet_loads[0].update_load(pseudo_time, verbose=local_verbose)
 
 # Defines a class to perform post-processes. In this case, simply sa-
 # ving the output field
@@ -230,26 +237,25 @@ class PostProcesses:
             time_step=time_step, visualization_copy=
             self.visualization_copy, visualization_copy_file=
             self.visualization_copy_file, flag_read_copy=True, 
-            close_file=False)
+            close_file=False, field_name="Displacement")
 
         else:
 
             self.xdmf_file = write_field_to_xdmf(functional_data_class, 
             explicit_file_name=get_parent_path_of_file()+"//displaceme"+
             "nt_vorwerk_third_medium.xdmf", file=self.xdmf_file, time=
-            pseudo_time, time_step=time_step)
+            pseudo_time, time_step=time_step, field_name="Displacement")
 
 post_processes = PostProcesses(True)
     
 # Sets the Newton-Raphson solver
 
-newton_raphson_class = NewtonRaphson(n_load_steps, variational_form=(
-internal_work), functional_data_class=functional_data_class, 
-boundary_conditions_list=bc, variational_form_update_function=
-variational_form_update_function, post_processing_function=
-post_processes, use_custom_newton=True, inspect_tangent_matrix=True)
-
-#print(newton_raphson_class.solver_parameters)
+newton_raphson_class = NewtonRaphson(n_load_steps, variational_form=
+[internal_work_displacement, internal_work_theta], functional_data_class=
+functional_data_class, boundary_conditions_list=bc, 
+variational_form_update_function=variational_form_update_function, 
+post_processing_function=post_processes, use_custom_newton=True, 
+inspect_tangent_matrix=False)
 
 # Calls the loading procedure
 

@@ -3,6 +3,8 @@
 
 from dolfin import *
 
+import multiphenics
+
 import numpy as np
 
 from copy import deepcopy
@@ -331,9 +333,16 @@ post_processesSubmesh=None, solution_name=None):
     
     method_arguments["functional_data_class"] = functional_data_class
 
+    method_arguments["flag_multiblock_structure"
+    ] = functional_data_class.flag_fields_restricted_to_subdomains
+
     # Iterates through the physical groups
 
     for physical_group, bc_dictionary in strong_boundary_conditions_dict.items():
+
+        # Initializes the name of the field that is being constrained
+
+        constrained_field_name = None
 
         # Verifies if the bc_dictionary is in fact a list, thus, adding 
         # multiple boundary conditions to a single physical group
@@ -357,6 +366,14 @@ post_processesSubmesh=None, solution_name=None):
                         " have the key 'BC case'. It must have this ke"+
                         "y to find the appropriate method to generate "+
                         "the Dirichlet boundary condition")
+
+                    # Checks if this boundary condition is applied to a 
+                    # specific field
+
+                    if "sub_fieldsToApplyBC" in nested_bcDict:
+
+                        constrained_field_name = nested_bcDict["sub_fi"+
+                        "eldsToApplyBC"]
                     
                     # Gets the BC case
 
@@ -422,14 +439,50 @@ post_processesSubmesh=None, solution_name=None):
                     " instance of DirichletBC fenics class. Whereas th"+
                     "e given value is "+str(nested_bcDict))
 
+                # Checks if this problem has multiblock structure
+                
+                if functional_data_class.flag_fields_restricted_to_subdomains:
+    
+                    # Calls the function to update the last added boun-
+                    # dary condition object to the block structure re-
+                    # quired by multiphenics
+    
+                    boundary_conditions = update_boundary_condition_to_multiblock_structure(
+                    physical_group, boundary_conditions, 
+                    constrained_field_name, functional_data_class)
+
         # If the bc_dictioanry is not a list, updates the boundary con-
         # dition list directly
 
         else:
+
+            print("BC dictionary: "+str(bc_dictionary))
             
             # Checks if this component is a dictionary
 
             if isinstance(bc_dictionary, dict):
+
+                print("\nDictionary it is")
+
+                # Checks if this boundary condition is applied to a spe-
+                # cific field
+
+                if "sub_fieldsToApplyBC" in bc_dictionary:
+
+                    print("\Subfields found")
+
+                    constrained_field_name = bc_dictionary["sub_fields"+
+                    "ToApplyBC"]
+
+                # Or if it is in a key 'bc_informationsDict'
+
+                elif ("bc_informationsDict" in bc_dictionary) and (
+                isinstance(bc_dictionary["bc_informationsDict"], dict)
+                ) and ("sub_fieldsToApplyBC" in bc_dictionary["bc_info"+
+                "rmationsDict"]):
+
+                    constrained_field_name = bc_dictionary["bc_informa"+
+                    "tionsDict"]["sub_fieldsToApplyBC"]
                 
                 # Gets the BC case
 
@@ -506,6 +559,18 @@ post_processesSubmesh=None, solution_name=None):
                 " or a numpy array if the boundary condition is extrem"+
                 "ely simple. Whereas the given value is "+str(
                 bc_dictionary))
+
+            # Checks if this problem has multiblock structure
+
+            if functional_data_class.flag_fields_restricted_to_subdomains:
+
+                # Calls the function to update the last added boundary 
+                # condition object to the block structure required by 
+                # multiphenics
+
+                boundary_conditions = update_boundary_condition_to_multiblock_structure(
+                physical_group, boundary_conditions, 
+                constrained_field_name, functional_data_class)
     
     # Returns the boundary conditions' list and the list of controlling
     # Dirichlet boundary conditions loads
@@ -513,6 +578,72 @@ post_processesSubmesh=None, solution_name=None):
     return (boundary_conditions, dirichlet_loads, functional_data_class,
     elements_dictionary, variational_form, post_processes,
     post_processesSubmesh, solution_name)
+
+# Defines a function to update the last boundary condition to the multi-
+# block structure of multiphenics if a field was defined on a subdomain
+
+def update_boundary_condition_to_multiblock_structure(physical_group,
+boundary_conditions, constrained_field_name, functional_data_class):
+
+    # Checks if a field was prescribed
+    
+    if constrained_field_name is None:
+
+        raise ValueError("'functional_data_class' shows that the probl"+
+        "em has a multiblock structure, because some field is defined "+
+        "in a subdomain of the mesh. In that case, boundary conditions"+
+        " must be prescribed to fields. The current Dirichlet boundary"+
+        " conditions imposed at physical group '"+str(physical_group)+
+        "' does not have a key 'sub_fieldsToApplyBC'")
+
+    # Checks if this field name is a valid field name
+
+    if not (constrained_field_name in functional_data_class.fields_names):
+
+        available_names_string = ""
+
+        for field_name in functional_data_class.fields_names:
+
+            available_names_string += "\n'"+str(field_name)+"'"
+
+        raise ValueError("The given field name at 'sub_fieldsToApplyBC"+
+        "' for the Dirichlet boundary condition on the physical group "+
+        "'"+str(physical_group)+"' is '"+str(constrained_field_name)+
+        "'. But this is not a valid field name. Check the available na"+
+        "mes:"+available_names_string)
+
+    # Gets the last added boundary condition
+
+    last_bc_object = boundary_conditions[-1]
+
+    # Constructs the list of BCs to be incorporated into the multiphe-
+    # phenics BC. Each slot is meant for a field
+
+    BC_per_field = []
+
+    for checked_field_name in functional_data_class.fields_names:
+
+        # If the constrained field is this one
+
+        if constrained_field_name==checked_field_name:
+
+            # Appends the BC object
+
+            BC_per_field.append(last_bc_object)
+
+        # Otherwise, adds None
+
+        else:
+
+            BC_per_field.append(None)
+
+    # Substitute the block boundary condition into the corresponding
+    # slot in the list of boundary conditions
+
+    boundary_conditions[-1] = multiphenics.BlockDirichletBC(
+    BC_per_field)
+
+    return boundary_conditions
 
 ########################################################################
 #                            Solver setting                            #
@@ -1275,7 +1406,7 @@ class FunctionalData:
     fields_names, solution_fields, variation_fields, trial_functions, 
     fields_namesDict, mixed_element, mesh_file=None, mesh_data_class=
     None, elements_dictionary_copy=None, fields_tensor_dimensions_dict=
-    None):
+    None, flag_fields_restricted_to_subdomains=None):
         
         # Saves the parameters of finite elements and function spaces
 
@@ -1302,6 +1433,9 @@ class FunctionalData:
         self.elements_dictionary_copy = elements_dictionary_copy
 
         self.fields_tensor_dimensions_dict = fields_tensor_dimensions_dict
+
+        self.flag_fields_restricted_to_subdomains = (
+        flag_fields_restricted_to_subdomains)
 
 # Defines a function to select a field from a list of fields
 
@@ -1370,81 +1504,153 @@ do_not_modify_dictionary_in_place=False):
     # Transforms the dictionary of instructions into real finite elements
     # and get the names of the fields
 
-    (elements_dictionary, fields_names, fields_tensor_dimensions_dict
-    ) = construct_elementsDictionary(elements_dictionary, mesh_dataClass, 
-    all_data_must_be_provided=all_data_must_be_provided, 
-    get_dimension_of_each_field=True)
+    (elements_dictionary, fields_names, fields_tensor_dimensions_dict,
+    field_per_subdomain_dict) = construct_elementsDictionary(
+    elements_dictionary, mesh_dataClass, all_data_must_be_provided=
+    all_data_must_be_provided, get_dimension_of_each_field=True, 
+    get_dictionary_of_field_per_subdomain=True)
 
-    # Constructs the mixed element
+    # Initializes the mixed element and the monolithic function space.
+    # As well as the lists of functions and variations
 
-    mixed_element = 0
+    mixed_element = None 
 
-    if len(fields_names)>1:
+    monolithic_functionSpace = None
 
-        mixed_element = MixedElement([elements_dictionary[field_name
-        ] for field_name in (fields_names)])
+    monolithic_solution = None
 
-    else:
-
-        mixed_element = elements_dictionary[fields_names[0]]
-
-    # Constructs the monolithic function space using the finite element
-    # or the set of finite elements, which were previously created
-
-    monolithic_functionSpace = FunctionSpace(mesh_dataClass.mesh, 
-    mixed_element)
-
-    # Creates the function for the updated solution, i.e. the vector of 
-    # parameters. Then, splits into the individual fields. As the mono-
-    # lithic function space has an specific order of fields, retrieves 
-    # the individual fields following this order. Does the same for the
-    # variations
+    flag_fields_restricted_to_subdomains = False
 
     trial_functions = None 
-
-    if not function_only:
-
-        trial_functions = TrialFunction(monolithic_functionSpace)
-
-    monolithic_solution = Function(monolithic_functionSpace)
 
     solution_functions = []
 
     variation_functions = []
 
-    if len(fields_names)>1:
+    # Checks if there are fields defined only in some particular subdo-
+    # main 
 
-        # If the monolithic solution is to be split using conventional
-        # fenics's split method
+    if len(list(field_per_subdomain_dict.keys()))>0:
 
-        if use_fenics_split_method:
+        # Updates the flag that tells whether there are fields restricted
+        # to subdomains
 
-            solution_functions = split(monolithic_solution)
+        flag_fields_restricted_to_subdomains = True
 
-        # Otherwise
+        # Calls the function to build a list of mesh restrictions
 
-        else:
+        mesh_restrictions_list = construct_mesh_restrictions_list(
+        field_per_subdomain_dict, fields_names, mesh_dataClass)
 
-            # Gets each individual field as a function with a view to
-            # the parent monolithic function. This is important to modi-
-            # fy DOFs values of a particular field
+        # Sets the object mixed element as a list of finite element ob-
+        # jects
 
-            solution_functions = [monolithic_solution.sub(i, deepcopy=
-            True) for i in range(len(fields_names))]
+        mixed_element = [elements_dictionary[field_name] for (field_name
+        ) in fields_names]
+
+        # Constructs a list of finite element spaces from the dictionary
+        # of elements
+
+        function_spaces_list = [FunctionSpace(mesh_dataClass.mesh,
+        elements_dictionary[field_name]) for field_name in fields_names]
+
+        # Constructs the monolithic function space with the mesh res-
+        # trictions
+
+        monolithic_functionSpace = multiphenics.BlockFunctionSpace(
+        function_spaces_list, restrict=mesh_restrictions_list)
+
+        # Gets the monolithic trial and test functions
+
+        monolithic_solution = multiphenics.BlockFunction(
+        monolithic_functionSpace)
+
+        # Splits the monolithic solution into a list of function objects
+
+        solution_functions = list(multiphenics.block_split(
+        monolithic_solution))
+
+        # If not only the function is required, creates the trial and
+        # test functions
 
         if not function_only:
+        
+            trial_functions = multiphenics.BlockTrialFunction(
+            monolithic_functionSpace)
 
-            variation_functions = split(TestFunction(
-            monolithic_functionSpace))
+            test_functions = multiphenics.BlockTestFunction(
+            monolithic_functionSpace)
+
+            # Splits the test functions into a list of variations
+
+            variation_functions = list(multiphenics.block_split(
+            test_functions))
 
     else:
 
-        solution_functions = [monolithic_solution]
+        # Constructs the mixed element
+
+        if len(fields_names)>1:
+
+            mixed_element = MixedElement([elements_dictionary[field_name
+            ] for field_name in (fields_names)])
+
+        else:
+
+            mixed_element = elements_dictionary[fields_names[0]]
+
+        # Constructs the monolithic function space using the finite el-
+        # ement or the set of finite elements, which were previously 
+        # created
+
+        monolithic_functionSpace = FunctionSpace(mesh_dataClass.mesh, 
+        mixed_element)
+
+        # Creates the function for the updated solution, i.e. the vector 
+        # of parameters. Then, splits into the individual fields. As the 
+        # monolithic function space has an specific order of fields, re-
+        # trieves the individual fields following this order. Does the 
+        # same for the variations
 
         if not function_only:
 
-            variation_functions = [TestFunction(monolithic_functionSpace
-            )]
+            trial_functions = TrialFunction(monolithic_functionSpace)
+
+        monolithic_solution = Function(monolithic_functionSpace)
+
+        if len(fields_names)>1:
+
+            # If the monolithic solution is to be split using conventio-
+            # nal fenics's split method
+
+            if use_fenics_split_method:
+
+                solution_functions = split(monolithic_solution)
+
+            # Otherwise
+
+            else:
+
+                # Gets each individual field as a function with a view 
+                # to the parent monolithic function. This is important 
+                # to modify DOFs values of a particular field
+
+                solution_functions = [monolithic_solution.sub(i, 
+                deepcopy=True) for i in range(len(fields_names))]
+
+            if not function_only:
+
+                variation_functions = split(TestFunction(
+                monolithic_functionSpace))
+
+        else:
+
+            solution_functions = [monolithic_solution]
+
+            if not function_only:
+
+                variation_functions = [TestFunction(
+                monolithic_functionSpace)]
 
     # Organizes them into dictionaries
 
@@ -1539,22 +1745,34 @@ do_not_modify_dictionary_in_place=False):
     fields_namesDict, mixed_element, mesh_file=mesh_dataClass.mesh_file,
     elements_dictionary_copy=elements_dictionary_copy,
     fields_tensor_dimensions_dict=fields_tensor_dimensions_dict,
-    mesh_data_class=mesh_dataClass)
+    mesh_data_class=mesh_dataClass, flag_fields_restricted_to_subdomains=
+    flag_fields_restricted_to_subdomains)
 
 # Defines a function to construct a dictionary of elements from a dic-
 # tionary of finite elements' instructions
 
 def construct_elementsDictionary(elements_dictionary, mesh_dataClass,
-all_data_must_be_provided=False, get_dimension_of_each_field=False):
+all_data_must_be_provided=False, get_dimension_of_each_field=False,
+get_dictionary_of_field_per_subdomain=False):
 
     # Sets a list of allowed interpolation functions
 
     allowed_interpolationFunction = ["CG", "DG", "Lagrange", "Real", 
     "Quadrature"]
 
+    # Sets a list of allowed keys for each element dictionary
+
+    allowed_keys = ["field type", "interpolation function", "polynomia"+
+    "l degree",  "subdomain", "dimension", "symmetry", "variant", "ten"+
+    "sor order"]
+
     # Initializes a list of names of the fields
 
     fields_names = []
+
+    # Initializes a dictionary of fields that are defined in subdomains
+
+    field_per_subdomain_dict = {}
 
     # Initializes a dictionary of field names and their corresponding
     # tensor dimension. Example, if the field is a second-order tensor
@@ -1617,6 +1835,25 @@ all_data_must_be_provided=False, get_dimension_of_each_field=False):
                     "inite element of the field '"+str(field_name)+"' "
                     "is not a dictionary. Check out: "+str(
                     element_dictionary))
+
+                # Checks the keys of the element dictionary
+
+                for key_of_element in element_dictionary.keys():
+
+                    if not (key_of_element in allowed_keys):
+
+                        allowed_keys_string = ""
+
+                        for valid_key in allowed_keys:
+
+                            allowed_keys_string += "\n'"+str(valid_key
+                            )+"'"
+
+                        raise ValueError("The key '"+str(key_of_element
+                        )+"' is not a valid key for the dictionary of "+
+                        "the finite element for the field '"+str(
+                        field_name)+"'. Check the list of accepted key"+
+                        "s:"+allowed_keys_string)
                 
                 # Gets the polynomial degree. Uses second degree polyno-
                 # mial as default
@@ -1671,6 +1908,16 @@ all_data_must_be_provided=False, get_dimension_of_each_field=False):
                     # Uses continuous Galerkin as default
 
                     interpolation_function = "CG"
+
+                # Checks whether a subdomain was given to this field
+
+                if get_dictionary_of_field_per_subdomain and (
+                "subdomain" in element_dictionary):
+
+                    # Gets the subdomain key or integer tag
+
+                    field_per_subdomain_dict[field_name
+                    ] = element_dictionary["subdomain"]
 
                 # Initializes a dictionary of keyword arguments for ins-
                 # tantiating the classes of finite elements
@@ -1765,7 +2012,7 @@ all_data_must_be_provided=False, get_dimension_of_each_field=False):
                     keyword_arguments["symmetry"] = symmetry
 
                 # Checks if the keyword for the distribution of the no-
-                # des of the element, 'variant', was given
+                # des of the element, 'variant', was given 
                 
                 if "variant" in element_dictionary:
 
@@ -1894,12 +2141,291 @@ all_data_must_be_provided=False, get_dimension_of_each_field=False):
         
     # Returns the finite elements dictionary
 
+    return_tuple = [elements_dictionary, fields_names]
+
     if get_dimension_of_each_field:
 
-        return (elements_dictionary, fields_names, 
-        fields_tensor_dimensions_dict)
+        return_tuple.append(fields_tensor_dimensions_dict)
 
-    return elements_dictionary, fields_names
+    if get_dictionary_of_field_per_subdomain:
+
+        return_tuple.append(field_per_subdomain_dict)
+
+    return tuple(return_tuple)
+
+# Defines a function to build a list of mesh restrictions to define
+# fields only in a subdomain or a collection of them. For multifield 
+# problems, fields that are present everywhere in the domain receive a
+# restriction None
+
+def construct_mesh_restrictions_list(field_per_subdomain_dict, 
+fields_names, mesh_data_class):
+
+    # Recovers the domain mesh function and the dictionary of physical
+    # groups names to tags
+
+    domain_mesh_function = mesh_data_class.domain_meshFunction
+
+    physical_groups_name_to_tag = (
+    mesh_data_class.domain_physicalGroupsNameToTag)
+
+    mesh_object = mesh_data_class.mesh
+
+    # Initializes the list of restrictions
+
+    restrictions_list = []
+
+    # Iterates over the list of fields names
+
+    for field_name in fields_names:
+
+        # Checks if this field is in the dictionary of restricted fields
+
+        if field_name in field_per_subdomain_dict:
+
+            # Gets the subdomain of the list of subdomains
+
+            subdomain = field_per_subdomain_dict[field_name]
+
+            # If the subdomain is a string or an integer, makes it a list
+
+            if isinstance(subdomain, str):
+
+                # Checks if it is a valid physical group name
+                
+                if not (subdomain in physical_groups_name_to_tag.keys()):
+
+                    valid_physical_groups_names = ""
+
+                    for key in physical_groups_name_to_tag.keys():
+
+                        valid_physical_groups_names += "\n'"+str(key)+"'"
+
+                    raise ValueError("The subdomain for the field '"+
+                    str(field_name)+"' is a string, but it is not a va"+
+                    "lid physical group name. Check the valid physical"+
+                    " groups names:"+valid_physical_groups_names+"\n\n"+
+                    "Currently, the given name is: "+str(subdomain))
+
+                # Retrieves the tag
+
+                subdomain = physical_groups_name_to_tag[subdomain]
+
+            # Checks if the subdomain is an integer
+
+            if isinstance(subdomain, int):
+
+                # Checks if it is a valid physical group tag
+                                
+                if not (subdomain in physical_groups_name_to_tag.values(
+                )):
+
+                    valid_physical_groups_names = ""
+
+                    for key in physical_groups_name_to_tag.values():
+
+                        valid_physical_groups_names += "\n'"+str(key)+"'"
+
+                    raise ValueError("The subdomain for the field '"+
+                    str(field_name)+"' is an integer, but it is not a "+
+                    "valid physical group tag. Check the valid physica"+
+                    "l groups tags:"+valid_physical_groups_names+"\n\n"+
+                    "Currently, the given tag is: "+str(subdomain))
+
+                # Otherwise, constructs the mesh restriction and appends
+                # to the list of mesh restrictions
+
+                multiphenics_restriction = construct_mesh_restriction_from_physical_groups_tags(
+                mesh_object, domain_mesh_function, subdomain)
+
+                restrictions_list.append(multiphenics_restriction)
+
+            # Checks if the subdomain is a list
+
+            elif not isinstance(subdomain, list):
+
+                raise TypeError("The key 'subdomain' to define a field"+
+                " in a subdomain of the mesh, or in a collection of th"+
+                "em, must be a string with the physical group's name, "+
+                "or an integer with this physical group's tag; or a li"+
+                "st of either options. Currently, 'subdomain' values: "+
+                str(subdomain)+", whose type is "+str(type(subdomain)))
+
+            # If it is a list, builds a new mesh function
+
+            else:
+
+                # Initializes a list of tags of the physical groups where
+                # this field is defined
+
+                physical_groups_tags = []
+
+                # Iterates over the subdomains
+
+                for subdomain_index, individual_subdomain in enumerate(
+                subdomain):
+
+                    # If it is a string, uses the dictionary of physical
+                    # groups
+
+                    if isinstance(individual_subdomain, str):
+
+                        # Checks if it is a valid physical group name
+
+                        if not (individual_subdomain in (
+                        physical_groups_name_to_tag.keys())):
+
+                            valid_physical_groups_names = ""
+
+                            for key in physical_groups_name_to_tag.keys():
+
+                                valid_physical_groups_names += "\n'"+str(
+                                key)+"'"
+
+                            raise ValueError("The "+str(subdomain_index+
+                            1)+"-th name of the subdomain for the fiel"+
+                            "d '"+str(field_name)+"' is a string, but "+
+                            "it is not a valid physical group name. Ch"+
+                            "eck the valid physical groups name:"+
+                            valid_physical_groups_names+"\n\nCurrently"+
+                            ", the given name is: "+str(
+                            individual_subdomain))
+
+                        # Retrieves the tag
+
+                        physical_groups_tags.append(
+                        physical_groups_name_to_tag[individual_subdomain])
+
+                    # Otherwise, checks if it is an integer
+
+                    elif isinstance(individual_subdomain, int):
+
+                        # Checks if it is a valid physical group tag
+
+                        if not (individual_subdomain in (
+                        physical_groups_name_to_tag.values())):
+
+                            valid_physical_groups_names = ""
+                            
+                            for key in physical_groups_name_to_tag.values():
+
+                                valid_physical_groups_names += "\n'"+str(
+                                key)+"'"
+
+                            raise ValueError("The "+str(subdomain_index+
+                            1)+"-th value of the subdomain for the fie"+
+                            "ld '"+str(field_name)+"' is an integer, b"+
+                            "ut it is not a valid physical group tag. "+
+                            "Check the valid physical groups tags:"+
+                            valid_physical_groups_names+"\n\nCurrently"+
+                            ", the given tag is: "+str(
+                            individual_subdomain))
+
+                        # Saves the tag
+
+                        physical_groups_tags.append(individual_subdomain)
+
+                    # Otherwise, throws a type error
+
+                    else:
+
+                        valid_physical_groups_names = ""
+                        
+                        for key in physical_groups_name_to_tag.keys():
+
+                            valid_physical_groups_names += "\n'"+str(key
+                            )+"'"
+
+                        raise ValueError("The "+str(subdomain_index+1)+
+                        "-th value of the subdomain for the field '"+
+                        str(field_name)+"' is not a string, nor an int"+
+                        "eger. Thus, it is not a valid physical group "+
+                        "reference. Check the valid physical groups na"+
+                        "mes:"+valid_physical_groups_names+"\n\nCurren"+
+                        "tly, the given value is: "+str(
+                        individual_subdomain)+", whose type is "+str(
+                        type(individual_subdomain)))
+
+                # Creates and appends the mesh restrcition
+
+                multiphenics_restriction = construct_mesh_restriction_from_physical_groups_tags(
+                mesh_object, domain_mesh_function, physical_groups_tags)
+
+                restrictions_list.append(multiphenics_restriction)
+
+        # Otherwise, adds None as restriction
+
+        else:
+
+            restrictions_list.append(None)
+
+    # Returns the list of restrictions
+
+    return restrictions_list
+
+# Defines a function to build mesh restrictions from physical groups 
+# tags
+
+def construct_mesh_restriction_from_physical_groups_tags(mesh_object,
+domain_mesh_function, physical_groups_tags):
+
+    # Gets the topological dimension of the mesh
+
+    mesh_dimension = mesh_object.topology().dim()
+
+    # Checks whether physical groups tags is a list
+
+    physical_groups_tags_list = None
+
+    if isinstance(physical_groups_tags, list):
+
+        physical_groups_tags_list = physical_groups_tags 
+
+    # Otherwise, makes it a list
+
+    else:
+
+        physical_groups_tags_list = [physical_groups_tags]
+
+    # Initializes the multiphenics restriction
+
+    multiphenics_restriction = multiphenics.MeshRestriction(mesh_object, 
+    None)
+
+    # Creates a boolean MeshFunction for each topological dimension
+
+    for dimension in range(mesh_dimension+1):
+
+        mesh_function = MeshFunction("bool", mesh_object, dimension)
+
+        mesh_function.set_all(False)
+
+        multiphenics_restriction.append(mesh_function)
+
+    # Marks the entities belonging to the selected physical groups
+
+    for element_index in cells(mesh_object):
+
+        # If this element belongs to this physical group or list of phy-
+        # sical groups
+
+        if domain_mesh_function[element_index
+        ] in physical_groups_tags_list:
+
+            # Marks the cell
+
+            multiphenics_restriction[mesh_dimension][element_index
+            ] = True
+
+            # Marks its lower-dimensional entities as well
+
+            for dimension in range(mesh_dimension):
+
+                for entity in entities(element_index, dimension):
+
+                    multiphenics_restriction[dimension][entity] = True
+
+    return multiphenics_restriction
 
 ########################################################################
 #                        Time stepping classes                         #

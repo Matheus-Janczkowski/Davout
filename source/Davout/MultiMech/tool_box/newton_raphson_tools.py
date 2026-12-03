@@ -2,6 +2,8 @@
 
 from dolfin import *
 
+import multiphenics
+
 import numpy as np
 
 from ...MultiMech.tool_box.functional_tools import set_nonlinearProblem
@@ -19,9 +21,26 @@ class NewtonRaphson:
     solver_parameters=None, variational_form_update_function=None,
     post_processing_function=None, use_custom_newton=False,
     variational_form_for_differentiation=None, inspect_tangent_matrix=
-    False):
+    False, pseudotime_points=None):
 
-        self.n_load_steps = n_load_steps
+        self.pseudotime_points = pseudotime_points
+
+        # Checks if the number of load steps can be retrieved from the 
+        # pseudo time stpes
+
+        if self.pseudotime_points is not None:
+
+            if isinstance(self.pseudotime_points, list):
+
+                self.n_load_steps = len(self.pseudotime_points)
+
+            elif isinstance(self.pseudotime_points, np.ndarray):
+
+                self.n_load_steps = self.pseudotime_points.shape[0]
+
+        else:
+
+            self.n_load_steps = n_load_steps
 
         self.variational_form_update_function = (
         variational_form_update_function)
@@ -29,6 +48,49 @@ class NewtonRaphson:
         self.post_processing_function = post_processing_function
 
         self.inspect_tangent_matrix = inspect_tangent_matrix
+
+        self.flag_multiblock_variational_problem = False
+
+        # Checks whether the multiblock structure can be verified from
+        # the functional data class
+
+        if (functional_data_class is not None) and (
+        (functional_data_class.flag_fields_restricted_to_subdomains
+        ) is not None):
+
+            self.flag_multiblock_variational_problem = (
+            functional_data_class.flag_fields_restricted_to_subdomains)
+
+            # In case functional data class indicates a multiblock struc-
+            # ture, the variational form must be a list
+
+            if self.flag_multiblock_variational_problem and (((
+            variational_form is not None) and (not isinstance(
+            variational_form, list))) or ((
+            variational_form_for_differentiation is not None) and (
+            not isinstance(variational_form_for_differentiation, list)))):
+
+                raise ValueError("'functional_data_class' shows that t"+
+                "he problem has a multiblock structure, because some f"+
+                "ield is defined in a subdomain of the mesh. In that c"+
+                "ase 'variational_form' or 'variational_form_for_diffe"+
+                "rentiation' must be lists, where each component is th"+
+                "e weak form projected to a single field's test functi"+
+                "on")
+
+        # If the variational form is a list, automatically uses the cus-
+        # tom Newton-Raphson, since it is a multiphenics implementation
+
+        if ((variational_form is not None) and isinstance(
+        variational_form, list)) or ((
+        variational_form_for_differentiation is not None) and isinstance(
+        variational_form_for_differentiation, list)):
+
+            use_custom_newton = True
+
+            # Updates the flag for multiblock variational problem
+
+            self.flag_multiblock_variational_problem = True
 
         # Instantiates the class of colors in the terminal
 
@@ -117,10 +179,9 @@ class NewtonRaphson:
                 # Computes the Gateaux derivative of the variational 
                 # form
 
-                self.gateaux_derivative = derivative(
+                self.gateaux_derivative = self.get_jacobian_derivative(
                 variational_form_for_differentiation, 
-                functional_data_class.monolithic_solution, 
-                functional_data_class.trial_functions)
+                functional_data_class)
 
             # Otherwise, simply differentiates the same variational form
 
@@ -129,9 +190,8 @@ class NewtonRaphson:
                 # Computes the Gateaux derivative of the variational 
                 # form
 
-                self.gateaux_derivative = derivative(variational_form, 
-                functional_data_class.monolithic_solution, 
-                functional_data_class.trial_functions)
+                self.gateaux_derivative = self.get_jacobian_derivative(
+                variational_form, functional_data_class)
 
             # Sets the method that solves the system of equations 
 
@@ -163,13 +223,21 @@ class NewtonRaphson:
 
             # Evaluates the current pseudo time
 
-            if self.n_load_steps>1:
+            if self.pseudotime_points is None:
 
-                self.pseudo_time = (i/(self.n_load_steps-1))
+                if self.n_load_steps>1:
+
+                    self.pseudo_time = (i/(self.n_load_steps-1))
+
+                else:
+
+                    self.pseudo_time = 0.0
+
+            # Otherwise, retrieves the time point directly
 
             else:
 
-                self.pseudo_time = 0.0
+                self.pseudo_time = self.pseudotime_points[i]
 
             # Update the variational form
 
@@ -212,8 +280,22 @@ class NewtonRaphson:
         # Creates a function for the temporary field used for updating
         # the desired field
 
-        delta_u = Function(
-        self.functional_data_class.monolithic_function_space)
+        delta_u = None 
+
+        # If the problem has a multiblock structure, uses a multiphenics
+        # function object
+        
+        if self.flag_multiblock_variational_problem:
+
+            delta_u = multiphenics.BlockFunction(
+            self.functional_data_class.monolithic_function_space)
+
+        # Otherwise, creates an ordinary dolfin function object
+
+        else:
+
+            delta_u = Function(
+            self.functional_data_class.monolithic_function_space)
 
         initial_residual_norm = None
 
@@ -225,12 +307,62 @@ class NewtonRaphson:
 
         for bc in self.boundary_conditions_list:
 
-            # Takes the object of the Dirichlet boundary condition and
-            # homogenize it
+            # Initializes the homogeneous boundary condition object
 
-            homogeneous_bc = DirichletBC(bc)
+            homogeneous_bc = None
 
-            homogeneous_bc.homogenize()
+            # If this problem has a multiblock structure
+
+            if self.flag_multiblock_variational_problem:
+
+                # Initializes a list of homogeneous boundary conditions
+                # for each field. Then, iterates along the fields
+
+                homogeneous_field_bcs = []
+
+                for field_bcs in bc.bcs:
+
+                    # Initializes a list of copied boundary conditions.
+                    # One for each field
+
+                    copied_field_bcs = []
+
+                    for field_bc in field_bcs:
+
+                        # Copies the individual BC while preserving its
+                        # multiphenics block metadata
+
+                        copied_field_bc = multiphenics.DirichletBC(
+                        field_bc)
+
+                        # Homogenizes only the copy then append to the
+                        # list of copies
+
+                        copied_field_bc.homogenize()
+
+                        copied_field_bcs.append(copied_field_bc)
+
+                    # Appends the copy to the list of homogeneous boun-
+                    # dary conditions across all fields
+
+                    homogeneous_field_bcs.append(copied_field_bcs)
+
+                # Reconstructs the homogenous block boundary condition
+
+                homogeneous_bc = multiphenics.BlockDirichletBC(
+                homogeneous_field_bcs, block_function_space=
+                bc._block_function_space)
+
+            # Otherwise, uses the ordinary dolfin class to copy the Di-
+            # richlet boundary condition and homogenize the copy
+
+            else:
+
+                homogeneous_bc = DirichletBC(bc)
+
+                homogeneous_bc.homogenize()
+
+            # Appends the list of homogeneous boundary conditions
 
             self.homogeneous_boundary_conditions.append(homogeneous_bc)
 
@@ -247,25 +379,58 @@ class NewtonRaphson:
 
             if self.variational_form_update_function is not None:
 
+                # If this is the first iteration of the Newton-Raphson
+                # procedure, internal variables are allowed to be upda-
+                # ted and saved
+
+                flag_newton_raphson_iteration = True 
+
+                if i==0:
+
+                    flag_newton_raphson_iteration = False
+
                 # The second argument is a flag that informs that this
                 # is a Newton-Raphson iteration
 
                 self.variational_form_update_function(self.pseudo_time,
-                flag_newton_raphson_iteration=True)
+                flag_newton_raphson_iteration=
+                flag_newton_raphson_iteration)
+
+            # Imposes boundary conditions to the solution vector
+
+            solution_vector = None
+
+            # Check if this is a multiblock problem
+
+            if self.flag_multiblock_variational_problem:
+
+                solution = self.functional_data_class.monolithic_solution
+
+                # Iterates over the boundary conditions to apply them
+
+                for bc in self.boundary_conditions_list:
+
+                    bc.apply(solution.block_vector())
+
+                solution.apply("to subfunctions")
+
+            # Otherwise, just picks the vector
+
+            else:
+
+                solution_vector = (
+                self.functional_data_class.monolithic_solution.vector())
+
+                # Iterates over the boundary conditions to apply them
+
+                for bc in self.boundary_conditions_list:
+
+                    bc.apply(solution_vector)
 
             # Assembles the residual and Jacobian
 
-            residual_vector = assemble(self.variational_form)
-
-            residual_vector *= -1.0
-
-            tangent_matrix = assemble(self.gateaux_derivative)
-
-            # Applies boundary conditions
-
-            for bc in self.homogeneous_boundary_conditions:
-
-                bc.apply(tangent_matrix, residual_vector)
+            (residual_vector, tangent_matrix
+            ) = self.assemble_residual_vector_and_tangent_matrix()
 
             # If the tangent matrix is to be inspected
 
@@ -356,17 +521,41 @@ class NewtonRaphson:
                 
                 return i, True
 
-            # Solves the Newton-Raphson system
+            # Solves the Newton-Raphson system. But checks first if this
+            # is a case of a problem with multiblock structure
 
-            delta_u.vector().zero()
+            if self.flag_multiblock_variational_problem:
 
-            solve(tangent_matrix, delta_u.vector(), residual_vector, 
-            self.solver_parameters["linear_solver"])
+                # Initializes the block increment of the solution field
 
-            # Updates the solution vector
+                delta_u.block_vector().zero()
 
-            self.functional_data_class.monolithic_solution.vector(
-            ).axpy(1.0, delta_u.vector())
+                # Solves the block linear system
+
+                multiphenics.block_solve(tangent_matrix, 
+                delta_u.block_vector(), residual_vector, 
+                self.solver_parameters["linear_solver"])
+
+                # Updates the block solution
+
+                self.functional_data_class.monolithic_solution.block_vector(
+                ).axpy(1.0, delta_u.block_vector())
+
+            else:
+
+                # Initializes the increment of the solution field to ze-
+                # ro, then solves the linear system of algebraic equa-
+                # tions
+
+                delta_u.vector().zero()
+
+                solve(tangent_matrix, delta_u.vector(), residual_vector, 
+                self.solver_parameters["linear_solver"])
+
+                # Updates the solution vector
+
+                self.functional_data_class.monolithic_solution.vector(
+                ).axpy(1.0, delta_u.vector())
 
         raise ValueError("The custom Newton-Raphson solver tried to mi"+
         "nimize the residual for "+str(self.solver_parameters["newton_"+
@@ -381,3 +570,66 @@ class NewtonRaphson:
         # Eliminates what is above the order of magnitude
 
         return np.floor(value_in_log_scale)
+
+    # Defines a function to get the Jacobian of the variational form
+
+    def get_jacobian_derivative(self, variational_form, 
+    functional_data_class):
+
+        # Checks whether the variational form is in fact a list, which
+        # indicates it is a block residual form
+
+        if isinstance(variational_form, list):
+
+            # Uses multiphenics block derivative
+            
+            return multiphenics.block_derivative(variational_form, 
+            functional_data_class.monolithic_solution, 
+            functional_data_class.trial_functions)
+
+        # Otherwise, it must be a plain fenics variational form
+
+        else:
+
+            return derivative(variational_form, 
+            functional_data_class.monolithic_solution, 
+            functional_data_class.trial_functions)
+
+    # Defines a method to assemble the residual vector and the tangent
+    # matrix 
+
+    def assemble_residual_vector_and_tangent_matrix(self):
+
+        # Initializes the residual vector and the tangent matrix
+
+        residual_vector = None 
+
+        tangent_matrix = None 
+
+        # If the problem has multiple block
+
+        if self.flag_multiblock_variational_problem:
+
+            residual_vector = -multiphenics.block_assemble(
+            self.variational_form) 
+
+            tangent_matrix = multiphenics.block_assemble(
+            self.gateaux_derivative)
+
+        # Otherwise, if it is a conventional dolfin variational problem
+
+        else:
+
+            residual_vector = assemble(self.variational_form)
+        
+            residual_vector *= -1.0
+
+            tangent_matrix = assemble(self.gateaux_derivative)
+
+        # Applies boundary conditions
+
+        for bc in self.homogeneous_boundary_conditions:
+
+            bc.apply(tangent_matrix, residual_vector)
+
+        return residual_vector, tangent_matrix

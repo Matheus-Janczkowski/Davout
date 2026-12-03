@@ -2,6 +2,8 @@
 
 from dolfin import *
 
+import multiphenics
+
 import numpy as np
 
 from ..tool_box import mesh_handling_tools as mesh_tools
@@ -24,7 +26,7 @@ def PrescribedDirichletBC(bc_informationsDict,
 field_functionSpace, mesh_dataClass, fields_namesDict, 
 complex_bcsFunctionsDict, boundary_conditions=None, dirichlet_loads=None, 
 t_initial=0.0, t_final=1.0, boundary_physicalGroups=None, 
-sub_fieldsToApplyBC=None):
+sub_fieldsToApplyBC=None, flag_multiblock_structure=False):
     
     # Sets the method arguments as the dictionary for arguments to the
     # more complex BC generators
@@ -100,13 +102,19 @@ sub_fieldsToApplyBC=None):
 
     n_fields = 1
 
-    element_type = field_functionSpace.ufl_element().family()
+    if isinstance(field_functionSpace, multiphenics.BlockFunctionSpace):
+    
+        n_fields = len(field_functionSpace)
 
-    if element_type=='Mixed':
+    else:
 
-        # Gets the number of fields
+        element_type = field_functionSpace.ufl_element().family()
 
-        n_fields = field_functionSpace.ufl_element().num_sub_elements()
+        if element_type=='Mixed':
+
+            # Gets the number of fields
+
+            n_fields = field_functionSpace.ufl_element().num_sub_elements()
 
     # Gets the default list of degrees of freedom to apply the prescribed
     # value to all 
@@ -513,6 +521,21 @@ sub_fieldsToApplyBC=None):
                     load_info[0] = convert_fieldsNamesToIndices(
                     load_info[0], fields_namesDict)
 
+                    # If the problem has a multiblock structure, uses 
+                    # the DirichletBC class from multiphenics
+
+                    dirichlet_bc_class = None
+                    
+                    if flag_multiblock_structure:
+            
+                        dirichlet_bc_class = multiphenics.DirichletBC
+                
+                    # Otherwise, uses the plain dolfin class
+                
+                    else:
+
+                        dirichlet_bc_class = DirichletBC
+
                     for field in range(n_fields):
 
                         # Verifies if this field is to be constrained or 
@@ -537,7 +560,7 @@ sub_fieldsToApplyBC=None):
                                         # Adds this particular boundary
                                         # condition to the lot
 
-                                        boundary_conditions.append(DirichletBC(
+                                        boundary_conditions.append(dirichlet_bc_class(
                                         field_functionSpace.sub(field).sub(
                                         dof_number), load_info[2], 
                                         mesh_dataClass.boundary_meshFunction, 
@@ -548,7 +571,7 @@ sub_fieldsToApplyBC=None):
                                     # Adds this particular boundary con-
                                     # dition to the lot
 
-                                    boundary_conditions.append(DirichletBC(
+                                    boundary_conditions.append(dirichlet_bc_class(
                                     field_functionSpace.sub(field).sub(
                                     load_info[1]), load_info[2], 
                                     mesh_dataClass.boundary_meshFunction, 
@@ -559,7 +582,7 @@ sub_fieldsToApplyBC=None):
                                 # Adds this particular boundary condi-
                                 # tion to the lot
 
-                                boundary_conditions.append(DirichletBC(
+                                boundary_conditions.append(dirichlet_bc_class(
                                 field_functionSpace.sub(field), 
                                 load_info[1], 
                                 mesh_dataClass.boundary_meshFunction, 
@@ -625,6 +648,21 @@ sub_fieldsToApplyBC=None):
 
             else:
 
+                # If the problem has a multiblock structure, uses the
+                # DirichletBC class from multiphenics
+
+                dirichlet_bc_class = None
+                
+                if flag_multiblock_structure:
+        
+                    dirichlet_bc_class = multiphenics.DirichletBC
+            
+                # Otherwise, uses the plain dolfin class
+            
+                else:
+
+                    dirichlet_bc_class = DirichletBC
+
                 # Verifies if the load info has string values
 
                 load_info[0] = convert_fieldsNamesToIndices(load_info[0], 
@@ -654,7 +692,7 @@ sub_fieldsToApplyBC=None):
                                     # Adds this particular boundary
                                     # condition to the lot
 
-                                    boundary_conditions.append(DirichletBC(
+                                    boundary_conditions.append(dirichlet_bc_class(
                                     field_functionSpace.sub(field).sub(
                                     dof_number), load_info[2], 
                                     mesh_dataClass.boundary_meshFunction, 
@@ -665,7 +703,7 @@ sub_fieldsToApplyBC=None):
                                 # Adds this particular boundary con-
                                 # dition to the lot
 
-                                boundary_conditions.append(DirichletBC(
+                                boundary_conditions.append(dirichlet_bc_class(
                                 field_functionSpace.sub(field).sub(
                                 load_info[1]), load_info[2], 
                                 mesh_dataClass.boundary_meshFunction, 
@@ -676,7 +714,7 @@ sub_fieldsToApplyBC=None):
                             # Adds this particular boundary condi-
                             # tion to the lot
 
-                            boundary_conditions.append(DirichletBC(
+                            boundary_conditions.append(dirichlet_bc_class(
                             field_functionSpace.sub(field), 
                             load_info[1], 
                             mesh_dataClass.boundary_meshFunction, 
@@ -712,7 +750,7 @@ lambda: [], 'sub_fieldsToApplyBC': lambda: []})
 
 def FixedSupportDirichletBC(field_functionSpace, mesh_dataClass,
 fields_namesDict, boundary_physicalGroups=0, sub_fieldsToApplyBC=None, 
-boundary_conditions=None):
+boundary_conditions=None, flag_multiblock_structure=False):
 
     # If the physical groups variable is null, returns the empty list of
     # boundary conditions
@@ -737,13 +775,19 @@ boundary_conditions=None):
 
     n_fields = 1
 
-    element_type = field_functionSpace.ufl_element().family()
+    if isinstance(field_functionSpace, multiphenics.BlockFunctionSpace):
+    
+        n_fields = len(field_functionSpace)
 
-    if element_type=='Mixed':
+    else:
 
-        # Gets the number of fields
+        element_type = field_functionSpace.ufl_element().family()
 
-        n_fields = field_functionSpace.ufl_element().num_sub_elements()
+        if element_type=='Mixed':
+
+            # Gets the number of fields
+
+            n_fields = field_functionSpace.ufl_element().num_sub_elements()
 
     # Verifies whether the boundary physical groups is a list or not
 
@@ -782,10 +826,22 @@ boundary_conditions=None):
                         # Adds this particular boundary condition to the 
                         # lot
 
-                        boundary_conditions.append(DirichletBC(
-                        field_functionSpace.sub(field), Constant((0.0, 0.0, 
-                        0.0)), mesh_dataClass.boundary_meshFunction, 
-                        physical_group))
+                        # If the problem has a multiblock structure, uses 
+                        # the object from multiphenics
+    
+                        if flag_multiblock_structure:
+
+                            boundary_conditions.append(multiphenics.DirichletBC(
+                            field_functionSpace.sub(field), Constant((0.0, 0.0, 
+                            0.0)), mesh_dataClass.boundary_meshFunction, 
+                            physical_group))
+
+                        else:
+
+                            boundary_conditions.append(DirichletBC(
+                            field_functionSpace.sub(field), Constant((0.0, 0.0, 
+                            0.0)), mesh_dataClass.boundary_meshFunction, 
+                            physical_group))
 
     # Otherwise, if there is only one physical group to apply boundary 
     # conditions
@@ -822,10 +878,22 @@ boundary_conditions=None):
 
                     # Adds this particular boundary condition to the lot
 
-                    boundary_conditions.append(DirichletBC(
-                    field_functionSpace.sub(field), Constant((0.0, 0.0, 
-                    0.0)), mesh_dataClass.boundary_meshFunction, 
-                    boundary_physicalGroups))
+                    # If the problem has a multiblock structure, uses 
+                    # the object from multiphenics
+
+                    if flag_multiblock_structure:
+
+                        boundary_conditions.append(multiphenics.DirichletBC(
+                        field_functionSpace.sub(field), Constant((0.0, 
+                        0.0, 0.0)), mesh_dataClass.boundary_meshFunction, 
+                        boundary_physicalGroups))
+
+                    else:
+
+                        boundary_conditions.append(DirichletBC(
+                        field_functionSpace.sub(field), Constant((0.0, 
+                        0.0, 0.0)), mesh_dataClass.boundary_meshFunction, 
+                        boundary_physicalGroups))
 
     # Returns the boundary conditions list
 
@@ -843,7 +911,8 @@ lambda: [], 'sub_fieldsToApplyBC': lambda: []})
 
 def SimpleSupportDirichletBC(field_functionSpace, mesh_dataClass, 
 bc_informationsDict, fields_namesDict, sub_fieldsToApplyBC=None, 
-boundary_conditions=None, boundary_physicalGroups=None):
+boundary_conditions=None, boundary_physicalGroups=None, 
+flag_multiblock_structure=False):
     
     # Verifies if the boundary physical groups is a dictionary or a list
     # if the physical group is given
@@ -923,13 +992,19 @@ boundary_conditions=None, boundary_physicalGroups=None):
 
     n_fields = 1
 
-    element_type = field_functionSpace.ufl_element().family()
+    if isinstance(field_functionSpace, multiphenics.BlockFunctionSpace):
 
-    if element_type=='Mixed':
+        n_fields = len(field_functionSpace)
 
-        # Gets the number of fields
+    else:
 
-        n_fields = field_functionSpace.ufl_element().num_sub_elements()
+        element_type = field_functionSpace.ufl_element().family()
+
+        if element_type=='Mixed':
+
+            # Gets the number of fields
+
+            n_fields = field_functionSpace.ufl_element().num_sub_elements()
 
     # Iterates through the regions
 
@@ -1021,11 +1096,27 @@ boundary_conditions=None, boundary_physicalGroups=None):
                             # Adds this particular boundary condition 
                             # to the lot
 
-                            boundary_conditions.append(DirichletBC(
-                            field_functionSpace.sub(field).sub(i), 
-                            Constant(0.0), 
-                            mesh_dataClass.boundary_meshFunction, 
-                            physical_group))
+                            # If the problem has a multiblock structure,
+                            # uses the DirichletBC class from multiphe-
+                            # nics
+
+                            if flag_multiblock_structure:
+
+                                boundary_conditions.append(multiphenics.DirichletBC(
+                                field_functionSpace.sub(field).sub(i), 
+                                Constant(0.0), 
+                                mesh_dataClass.boundary_meshFunction, 
+                                physical_group))
+
+                            # Otherwise, uses the plain dolfin class
+
+                            else:
+
+                                boundary_conditions.append(DirichletBC(
+                                field_functionSpace.sub(field).sub(i), 
+                                Constant(0.0), 
+                                mesh_dataClass.boundary_meshFunction, 
+                                physical_group))
 
     # Returns the boundary conditions list
 
@@ -1042,7 +1133,7 @@ boundary_conditions=None, boundary_physicalGroups=None):
 
 def RemoveRigidBodyMotion(mesh_dataClass, functional_data_class, 
 constrained_element_centoid=None, boundary_conditions=None, 
-constrain_translation_only=False):
+constrain_translation_only=False, flag_multiblock_structure=False):
     
     # If the constrained element centroid has not been given, uses the
     # centroid of the domain
@@ -1122,9 +1213,22 @@ constrain_translation_only=False):
 
     # Appends the object of Dirichlet boundary condition to fully fix 
     # the first node
+    
+    # If the problem has a multiblock structure, uses the DirichletBC 
+    # class from multiphenics
 
-    boundary_conditions.append(DirichletBC(function_space_object,
-    Constant((0.0, 0.0, 0.0)), subdomain_node_1, method="pointwise"))
+    if flag_multiblock_structure:
+
+        boundary_conditions.append(multiphenics.DirichletBC(
+        function_space_object, Constant((0.0, 0.0, 0.0)), 
+        subdomain_node_1, method="pointwise"))
+
+    # Otherwise, uses the plain dolfin class
+
+    else:
+
+        boundary_conditions.append(DirichletBC(function_space_object,
+        Constant((0.0, 0.0, 0.0)), subdomain_node_1, method="pointwise"))
 
     # If translation is the mode to be removed, do not add more cons-
     # trained
@@ -1136,16 +1240,39 @@ constrain_translation_only=False):
 
         # Appends the objects to fix the two DOFs of the second node
 
-        boundary_conditions.append(DirichletBC(function_space_object.sub(
-        0), Constant(0.0), subdomain_node_2, method="pointwise"))
+        # If the problem has a multiblock structure, uses the 
+        # DirichletBC class from multiphenics
+        
+        if flag_multiblock_structure:
 
-        boundary_conditions.append(DirichletBC(function_space_object.sub(
-        1), Constant(0.0), subdomain_node_2, method="pointwise"))
+            boundary_conditions.append(multiphenics.DirichletBC(
+            function_space_object.sub(0), Constant(0.0), 
+            subdomain_node_2, method="pointwise"))
 
-        # Appends the objects to fix only one DOF of the third node
+            boundary_conditions.append(multiphenics.DirichletBC(
+            function_space_object.sub(1), Constant(0.0), 
+            subdomain_node_2, method="pointwise"))
 
-        boundary_conditions.append(DirichletBC(function_space_object.sub(
-        0), Constant(0.0), subdomain_node_3, method="pointwise"))
+            # Appends the objects to fix only one DOF of the third node
+
+            boundary_conditions.append(multiphenics.DirichletBC(
+            function_space_object.sub(0), Constant(0.0), 
+            subdomain_node_3, method="pointwise"))
+    
+        # Otherwise, uses the plain dolfin class
+    
+        else:
+
+            boundary_conditions.append(DirichletBC(function_space_object.sub(
+            0), Constant(0.0), subdomain_node_2, method="pointwise"))
+
+            boundary_conditions.append(DirichletBC(function_space_object.sub(
+            1), Constant(0.0), subdomain_node_2, method="pointwise"))
+
+            # Appends the objects to fix only one DOF of the third node
+
+            boundary_conditions.append(DirichletBC(function_space_object.sub(
+            0), Constant(0.0), subdomain_node_3, method="pointwise"))
 
     else:
 
