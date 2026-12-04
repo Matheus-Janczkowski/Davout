@@ -24,7 +24,7 @@ from .indenter_mesh import generate_mesh
 
 # Sets the maximum prescribed displacement
 
-maximum_load_fraction_of_gap = -1.3
+maximum_load_fraction_of_gap = -2.0
 
 # Sets the time points
 
@@ -37,7 +37,7 @@ pseudotime_points = np.concatenate(pseudotime_points)
 
 # Sets the third medium parameters
 
-gamma = 4E-5
+gamma = 1E-3
 
 alpha_r = 1.0
 
@@ -167,13 +167,22 @@ J = det(F_variable)
 
 F = grad(functional_data_class.solution_fields["Displacement"])+I
 
+# Converts the coefficients of the third medium formulation to dolfin
+# constant objects to speed up compilation
+
+gamma_constant = Constant(gamma)
+
+alpha_r_constant = Constant(alpha_r)
+
+p_theta_constant = Constant(p_theta)
+
 # Adds the Neo-Hookean contribution of the third medium
 
 phi_vol = 0.5*K_third_medium*(ufl.ln(J)**2)
 
 phi_iso = (0.5*mu_third_medium*(((J**(-2.0/3.0))*ufl.tr(C))-3.0))
 
-phi = gamma*(phi_iso+phi_vol)
+phi = gamma_constant*(phi_iso+phi_vol)
 
 P = diff(phi, F_variable)
 
@@ -185,7 +194,7 @@ mesh_data_class.domain_physicalGroupsNameToTag["third medium"])
 # the deformation gradient and the field theta with respect to the vari-
 # ation of the displacement field
 
-internal_work_displacement += p_theta*inner(F-functional_data_class.solution_fields[
+internal_work_displacement += p_theta_constant*inner(F-functional_data_class.solution_fields[
 "Theta"], grad(functional_data_class.variation_fields["Displacement"])
 )*mesh_data_class.dx(mesh_data_class.domain_physicalGroupsNameToTag[
 "third medium"])
@@ -193,7 +202,7 @@ internal_work_displacement += p_theta*inner(F-functional_data_class.solution_fie
 # Gets the contribution of the variations of the regularization on the
 # gradient of the auxiliary field theta
 
-internal_work_theta = alpha_r*inner(grad(functional_data_class.solution_fields[
+internal_work_theta = alpha_r_constant*inner(grad(functional_data_class.solution_fields[
 "Theta"]), grad(functional_data_class.variation_fields["Theta"])
 )*mesh_data_class.dx(mesh_data_class.domain_physicalGroupsNameToTag[
 "third medium"])
@@ -202,7 +211,7 @@ internal_work_theta = alpha_r*inner(grad(functional_data_class.solution_fields[
 # lity constraint between the deformation gradient and the auxiliary 
 # field theta with respect to the variation of the theta field
 
-internal_work_theta += p_theta*inner(functional_data_class.solution_fields[
+internal_work_theta += p_theta_constant*inner(functional_data_class.solution_fields[
 "Theta"]-F, functional_data_class.variation_fields["Theta"]
 )*mesh_data_class.dx(mesh_data_class.domain_physicalGroupsNameToTag[
 "third medium"])
