@@ -4,6 +4,8 @@ from dolfin import *
 
 import ufl_legacy as ufl
 
+import numpy as np
+
 from .....Davout.PythonicUtilities.path_tools import get_parent_path_of_file
 
 from .....Davout.MultiMech.constitutive_models.hyperelasticity.isotropic_hyperelasticity import NeoHookean
@@ -22,13 +24,20 @@ from .indenter_mesh import generate_mesh
 
 # Sets the maximum prescribed displacement
 
-maximum_load_fraction_of_gap = -1.2
+maximum_load_fraction_of_gap = -1.3
 
-n_load_steps = 300
+# Sets the time points
+
+contact_time_point = (-1.0/maximum_load_fraction_of_gap)
+
+pseudotime_points = [np.linspace(0.0, contact_time_point-1E-3, 20), 
+np.linspace(contact_time_point, 1.0, 50)]
+
+pseudotime_points = np.concatenate(pseudotime_points)
 
 # Sets the third medium parameters
 
-gamma = 1E-6
+gamma = 4E-5
 
 alpha_r = 1.0
 
@@ -68,7 +77,7 @@ transfinite_third_medium_z = 3
 
 transfinite_third_medium_x = 3
 
-transfinite_third_medium_y = 2
+transfinite_third_medium_y = 3
 
 # Sets the transfinite number of divisions of the solid plate
 
@@ -117,7 +126,7 @@ for constitutive_model in constitutive_models.values():
 functional_data_class = functional_tools.construct_monolithicFunctionSpace(
 {"Displacement": {"field type": "vector", "interpolation function": "C"+
 "G", "polynomial degree": 2}, "Theta": {"field type": "tensor", "inter"+
-"polation function": "CG", "polynomial degree": 1, "subdomain": "third"+
+"polation function": "DG", "polynomial degree": 0, "subdomain": "third"+
 " medium"}}, mesh_data_class)
 
 # Dirichlet boundary conditions
@@ -250,9 +259,9 @@ post_processes = PostProcesses(True)
     
 # Sets the Newton-Raphson solver
 
-newton_raphson_class = NewtonRaphson(n_load_steps, variational_form=
-[internal_work_displacement, internal_work_theta], functional_data_class=
-functional_data_class, boundary_conditions_list=bc, 
+newton_raphson_class = NewtonRaphson(pseudotime_points=pseudotime_points, 
+variational_form=[internal_work_displacement, internal_work_theta], 
+functional_data_class=functional_data_class, boundary_conditions_list=bc, 
 variational_form_update_function=variational_form_update_function, 
 post_processing_function=post_processes, use_custom_newton=True, 
 inspect_tangent_matrix=False)

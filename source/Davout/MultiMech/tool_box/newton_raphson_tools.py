@@ -16,8 +16,8 @@ from ...PythonicUtilities.programming_tools import TerminalColor
 
 class NewtonRaphson:
 
-    def __init__(self, n_load_steps, solver=None, variational_form=None,
-    functional_data_class=None, boundary_conditions_list=None,
+    def __init__(self, n_load_steps=None, solver=None, variational_form=
+    None, functional_data_class=None, boundary_conditions_list=None,
     solver_parameters=None, variational_form_update_function=None,
     post_processing_function=None, use_custom_newton=False,
     variational_form_for_differentiation=None, inspect_tangent_matrix=
@@ -37,6 +37,15 @@ class NewtonRaphson:
             elif isinstance(self.pseudotime_points, np.ndarray):
 
                 self.n_load_steps = self.pseudotime_points.shape[0]
+
+        # If the pseudotime points were not given, the number of load
+        # steps cannot be None
+
+        elif n_load_steps is None:
+
+            raise ValueError("'pseudotime_points' and 'n_load_steps' a"+
+            "re None in 'NewtonRaphson' class. One or the other must b"+
+            "e given by the user")
 
         else:
 
