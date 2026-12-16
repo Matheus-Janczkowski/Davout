@@ -1950,6 +1950,34 @@ class SVDQuotientSpace:
         return tf.foldl(update_step, householder_reflector_indices,
         initializer=input_vector)
 
+    # Defines a function to create a wrapper for the method that multi-
+    # plies the input vector by an orthogonal matrix and, then, calls
+    # LinearOperatorComposition. This function uses a list of Householder
+    # linear operators from tensorflow to build up te chain
+
+    def multiply_input_vector_by_householder_chain_LinearOperatorComposition(
+    self, input_vector, householder_reflector_indices, 
+    householder_first_index, householder_length, 
+    householder_number_of_leading_zeros, 
+    householder_parameters_orthogonal_matrix, input_dimensionality):
+
+        # Iterates over the rows of the matrix of Householder param-
+        # eters. Each row contains a Householder vector. Keep in mind 
+        # that, in contrast to the other functions, this implementation
+        # needs dimension² degrees of freedom
+
+        reflectors = [tf.linalg.LinearOperatorHouseholder(
+        householder_parameters_orthogonal_matrix[i]) for i in (
+        householder_reflector_indices)]
+    
+        # Creates the chain of Householder reflectors using tensorflow's 
+        # linear composition
+    
+        composition = tf.linalg.LinearOperatorComposition(operators=
+        reflectors)
+
+        return composition.matvec(input_vector)
+
     ####################################################################
     #         Multiplication of non-orthogonal factor matrices         #
     ####################################################################
@@ -2159,6 +2187,34 @@ class SVDQuotientSpace:
         return tf.foldl(update_step, householder_reflector_indices,
         initializer=partial_B_matrix)
 
+    # Defines a function for the same operation of the previous function.
+    # The difference is that the function below expects constructs the
+    # chain of Householder reflectors using tensorflow's 
+    # LinearOperatorComposition
+
+    def update_B_matrix_with_householder_chain_LinearOperatorComposition(
+    self, partial_B_matrix, householder_reflector_indices, 
+    householder_first_index_B, householder_length_B, 
+    householder_number_of_leading_zeros_B,
+    householder_parameters_B_matrix, input_dimensionality):
+
+        # Iterates over the rows of the matrix of Householder param-
+        # eters. Each row contains a Householder vector. Keep in mind 
+        # that, in contrast to the other functions, this implementation
+        # needs dimension² degrees of freedom
+
+        reflectors = [tf.linalg.LinearOperatorHouseholder(
+        householder_parameters_B_matrix[i]) for i in (
+        householder_reflector_indices)]
+    
+        # Creates the chain of Householder reflectors using tensorflow's 
+        # linear composition
+    
+        composition = tf.linalg.LinearOperatorComposition(operators=
+        reflectors)
+
+        return composition.matmul(partial_B_matrix)
+
     # Defines a function to perform the rank-1 update of the incoming A
     # matrix by the Householder vector
 
@@ -2252,3 +2308,31 @@ class SVDQuotientSpace:
 
         return tf.foldl(update_step, householder_reflector_indices,
         initializer=partial_A_matrix)
+
+    # Defines the same function as above. However, this implementation
+    # uses tensorflow's native LinearOperatorComposition to build the 
+    # chain of Householder reflectors from native LinearOperator-
+    # Householder
+
+    def update_A_matrix_with_householder_chain_LinearOperatorComposition(
+    self, partial_A_matrix, householder_reflector_indices, 
+    householder_first_index_A, householder_length_A, 
+    householder_number_of_leading_zeros_A, 
+    householder_parameters_A_matrix, input_dimensionality):
+
+        # Iterates over the rows of the matrix of Householder param-
+        # eters. Each row contains a Householder vector. Keep in mind 
+        # that, in contrast to the other functions, this implementation
+        # needs dimension² degrees of freedom
+
+        reflectors = [tf.linalg.LinearOperatorHouseholder(
+        householder_parameters_A_matrix[i]) for i in (
+        householder_reflector_indices)]
+    
+        # Creates the chain of Householder reflectors using tensorflow's 
+        # linear composition
+    
+        composition = tf.linalg.LinearOperatorComposition(operators=
+        reflectors)
+
+        return composition.matmul(partial_A_matrix)

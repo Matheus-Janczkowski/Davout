@@ -455,21 +455,15 @@ post_processesSubmesh=None, solution_name=None):
         # dition list directly
 
         else:
-
-            print("BC dictionary: "+str(bc_dictionary))
             
             # Checks if this component is a dictionary
 
             if isinstance(bc_dictionary, dict):
 
-                print("\nDictionary it is")
-
                 # Checks if this boundary condition is applied to a spe-
                 # cific field
 
                 if "sub_fieldsToApplyBC" in bc_dictionary:
-
-                    print("\Subfields found")
 
                     constrained_field_name = bc_dictionary["sub_fields"+
                     "ToApplyBC"]

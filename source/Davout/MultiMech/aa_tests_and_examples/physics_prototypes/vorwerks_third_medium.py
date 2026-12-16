@@ -24,7 +24,7 @@ from .indenter_mesh import generate_mesh
 
 # Sets the maximum prescribed displacement
 
-maximum_load_fraction_of_gap = -2.0
+maximum_load_fraction_of_gap = -1.95
 
 # Sets the time points
 
@@ -37,7 +37,7 @@ pseudotime_points = np.concatenate(pseudotime_points)
 
 # Sets the third medium parameters
 
-gamma = 1E-3
+gamma = 1E-2
 
 alpha_r = 1.0
 
@@ -126,7 +126,7 @@ for constitutive_model in constitutive_models.values():
 functional_data_class = functional_tools.construct_monolithicFunctionSpace(
 {"Displacement": {"field type": "vector", "interpolation function": "C"+
 "G", "polynomial degree": 2}, "Theta": {"field type": "tensor", "inter"+
-"polation function": "DG", "polynomial degree": 0, "subdomain": "third"+
+"polation function": "DG", "polynomial degree": 2, "subdomain": "third"+
 " medium"}}, mesh_data_class)
 
 # Dirichlet boundary conditions
