@@ -420,9 +420,10 @@ None, explicit_surface_physical_group_name=None, same_point_tolerance=
                             
                 else:
 
-                    raise TypeError("'edge_coordinates' should be a li"+
-                    "st of lists or numpy array of 3 rows or 3 columns"+
-                    " to create a hexadron")
+                    raise TypeError("'edge_coordinates' is the value i"+
+                    "n the dictionary 'edge_points', and it should be "+
+                    "a list of lists or numpy array of 3 rows or 3 col"+
+                    "umns to create a hexadron")
                 
                 # After the verifications, adds the line
 
