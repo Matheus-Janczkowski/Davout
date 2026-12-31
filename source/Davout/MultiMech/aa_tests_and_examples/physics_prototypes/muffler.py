@@ -1,3 +1,5 @@
+# Routine to build the mesh of a muffler
+
 from .....Davout.CuboidGmsh.solids import cuboid_prisms as prisms
 
 from .....Davout.CuboidGmsh.tool_box import meshing_tools as tools
